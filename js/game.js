@@ -986,8 +986,23 @@ export class Level extends LevelInterface {
                 continue;
             }
 
-            if (actor.movement_cooldown > 0)
+            // Actors in motion can't make decisions
+            if (actor.movement_cooldown > 0) {
+                // Quirk for a bug in Lexy mode:
+                // Doppelgängers remember their move and keep trying it until the player finishes
+                // theirs.  If a doppelgänger is stuck on the player's last tic, and the player
+                // finishes their move in such a way that it frees the doppelgänger, they still
+                // SHOULD NOT move, because under cc2's 60fps, that last tic would usually be a last
+                // frame when initiating a move isn't allowed.  Without this, CC2LP1 #137 Meeting in
+                // the Aisle is impossible: the doppelgänger dies when grabbing the last heart.
+                // (If the player is off-frame then that may not be true, but, close enough?)
+                if (! this.compat.emulate_60fps && actor === this.player && actor.movement_cooldown <= 3)
+                {
+                    this.remember_player_move(null);
+                }
+
                 continue;
+            }
 
             // Erase old traces of movement now
             if (actor.movement_speed) {
