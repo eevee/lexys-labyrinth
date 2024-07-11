@@ -249,25 +249,19 @@ export class CanvasRenderer {
                 y0 = Math.max(region.top, Math.min(region.bottom - this.viewport_size_y, y0));
             }
         }
-        // Always keep us within the map bounds
-        x0 = Math.max(0, Math.min(this.level.size_x - this.viewport_size_x, x0));
-        y0 = Math.max(0, Math.min(this.level.size_y - this.viewport_size_y, y0));
+        // Always keep us within the level bounds, unless the level is smaller than the viewport
+        x0 = Math.max(Math.min(0, (this.level.size_x - this.viewport_size_x) / 2), Math.min(this.level.size_x - this.viewport_size_x, x0));
+        y0 = Math.max(Math.min(0, (this.level.size_y - this.viewport_size_y) / 2), Math.min(this.level.size_y - this.viewport_size_y, y0));
         // Round to the pixel grid
         x0 = Math.floor(x0 * tw + 0.5) / tw;
         y0 = Math.floor(y0 * th + 0.5) / th;
         this.viewport_x = x0;
         this.viewport_y = y0;
         // The viewport might not be aligned to the grid, so split off any fractional part.
-        let xf0 = Math.floor(x0);
-        let yf0 = Math.floor(y0);
-        // We need to draw one cell beyond the viewport, or we'll miss objects partway through
+        // We also need to draw one cell beyond the viewport, or we'll miss objects partway through
         // crossing the border moving away from us
-        if (xf0 > 0) {
-            xf0 -= 1;
-        }
-        if (yf0 > 0) {
-            yf0 -= 1;
-        }
+        let xf0 = Math.max(0, Math.floor(x0 - 1));
+        let yf0 = Math.max(0, Math.floor(y0 - 1));
         // Find where to stop drawing.  As with above, if we're aligned to the grid, we need to
         // include the tiles just outside it, so we allow this fencepost problem to fly
         let x1 = Math.min(this.level.size_x - 1, Math.ceil(x0 + this.viewport_size_x));
