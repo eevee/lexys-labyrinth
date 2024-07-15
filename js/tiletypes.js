@@ -2021,7 +2021,13 @@ const TILE_TYPES = {
         layer: LAYERS.terrain,
         slide_mode: 'teleport-hard',
         contains_wire: true,
-        wire_propagation_mode: 'all',
+        wire_propagation_mode: 'none',
+        on_begin(me, level) {
+            // LL extension: green teleporters may be wired; if so, then powered is entry-only,
+            // unpowered is exit-only
+            me.is_wired = level.is_tile_wired(me);
+            me.is_active = ! me.is_wired;
+        },
         *teleport_dest_order(me, level, other) {
             // The CC2 green teleporter scheme is:
             // 1. Use the PRNG to pick another green teleporter
@@ -2041,6 +2047,7 @@ const TILE_TYPES = {
             // This iterator starts on the /next/ teleporter, so we appear last, and we can index
             // from zero to the second-to-last element.
             let all = Array.from(find_terrain_linear(level, me.cell, new Set(['teleport_green'])));
+            all = all.filter(([tile, _cell]) => (! tile.is_wired || ! tile.is_active));
             if (all.length <= 1) {
                 // If this is the only teleporter, just walk out the other side — and, crucially, do
                 // NOT advance the PRNG

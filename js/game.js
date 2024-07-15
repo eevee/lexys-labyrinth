@@ -2388,6 +2388,10 @@ export class Level extends LevelInterface {
         let teleporter = actor.just_stepped_on_teleporter;
         delete actor.just_stepped_on_teleporter;
 
+        // Wired and unpowered green teleporters are exit-only
+        if (teleporter.type.name === 'teleport_green' && teleporter.is_wired && ! teleporter.is_active)
+            return;
+
         // We're about to abruptly move the actor, and the renderer needs to know to interpolate its
         // movement towards the teleporter it just stepped on, not the teleporter it's moved to
         this.set_tile_prop(actor, 'destination_cell', actor.cell);
