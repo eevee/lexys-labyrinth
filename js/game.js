@@ -32,8 +32,14 @@ export class Tile {
         let traits = this.type.innate_traits ?? 0;
         if (this.toolbelt) {
             for (let tool_name of this.toolbelt) {
-                traits |= (TILE_TYPES[tool_name].item_traits ?? 0);
+                if (tool_name) {
+                    traits |= (TILE_TYPES[tool_name].item_traits ?? 0);
+                }
             }
+        }
+        if (traits & (ACTOR_TRAITS.weightless | ACTOR_TRAITS.weighted)) {
+            // These two cancel out, even if you have more of one than the other
+            traits &= ~(ACTOR_TRAITS.weightless | ACTOR_TRAITS.weighted);
         }
         return traits;
     }
@@ -1196,7 +1202,7 @@ export class Level extends LevelInterface {
             //   happens on_stand, but the ice sliding effect itself happens on arrive.
             //   (TODO this part isn't done, but seems very unlikely to have gameplay impact)
 
-            if (actor.has_item('cleats')) {
+            if (actor.has_item('cleats') || (actor.traits & ACTOR_TRAITS.weightless)) {
                 // Don't do anything special; we're still blocked
                 return false;
             }
@@ -2196,7 +2202,8 @@ export class Level extends LevelInterface {
         if (terrain.type.speed_factor && ! (
             // Don't take the speed into account for sliding tiles that we're immune to
             (terrain.type.slide_mode === 'force' && (actor.traits & ACTOR_TRAITS.forceproof)) ||
-            (terrain.type.slide_mode === 'ice' && (actor.traits & ACTOR_TRAITS.iceproof))
+            (terrain.type.slide_mode === 'ice' && (actor.traits & ACTOR_TRAITS.iceproof)) ||
+            (actor.traits & ACTOR_TRAITS.weighted)
         ))
         {
             speed *= terrain.type.speed_factor;
@@ -2388,6 +2395,10 @@ export class Level extends LevelInterface {
         let teleporter = actor.just_stepped_on_teleporter;
         delete actor.just_stepped_on_teleporter;
 
+        // Weightless actors don't activate teleporters
+        if (actor.traits & ACTOR_TRAITS.weightless)
+            return;
+
         // Wired and unpowered green teleporters are exit-only
         if (teleporter.type.name === 'teleport_green' && teleporter.is_wired && ! teleporter.is_active)
             return;
@@ -2544,15 +2555,21 @@ export class Level extends LevelInterface {
         if (! actor.toolbelt || actor.toolbelt.length === 0)
             return false;
 
-        // Drop the oldest item, i.e. the first one
-        let name = actor.toolbelt[0];
+        // Drop the oldest item, i.e. the first one.
+        // This takes the item first and then gives it back if the drop fails, which may seem
+        // complicated, but it ensures on_drop is always called in a consistent state: the item is
+        // no longer in the actor's inventory
+        this._stash_toolbelt(actor);
+        let name = actor.toolbelt.shift();
+        this.recompute_traits(actor);
         if (this._place_dropped_item(name, actor.cell, actor)) {
-            this._stash_toolbelt(actor);
-            actor.toolbelt.shift();
-            this.recompute_traits(actor);
             return true;
         }
-        return false;
+        else {
+            actor.toolbelt.unshift(name);
+            this.recompute_traits(actor);
+            return false;
+        }
     }
 
     // Attempt to place an item in the world, as though dropped by an actor
@@ -2576,22 +2593,22 @@ export class Level extends LevelInterface {
                 // FIXME quirky things happen if a dropped bowling ball can't enter the facing cell
                 // (mostly it disappears) (also arguably a bug)
                 // FIXME does this even need to be a function lol
-                name = type.on_drop(this, cell);
+                name = type.on_drop(this, cell, dropping_actor);
                 if (name === null) {
                     // The item disappears on drop, so there's nothing to do
                     return true;
                 }
-
-                type = TILE_TYPES[name];
+                else if (name) {
+                    type = TILE_TYPES[name];
+                }
             }
             let tile = new Tile(type);
             if (type.is_actor) {
                 // This is tricky -- the item has become an actor, but whatever dropped it is
-                // already in this cell's actor layer.  But we also know for sure that there's no
-                // item in this cell, so we'll cheat a little: remove the dropping actor, set the
-                // item moving, then put the dropping actor back before anyone notices.
-                this.remove_tile(dropping_actor);
-                this.add_tile(tile, cell);
+                // already in this cell's actor layer, and they can't both be in the same cell.
+                // Cheat using is_detached, which will be undone immediately when the actor moves
+                this.set_tile_prop(tile, 'is_detached', true);
+                this.set_tile_prop(tile, 'cell', cell);
                 if (! this.attempt_out_of_turn_step(tile, dropping_actor.direction)) {
                     // It was unable to move; if it exploded, we have a special non-blocking VFX for
                     // that, but otherwise there's nothing we can do but erase it (as CC2 does)
@@ -2605,7 +2622,6 @@ export class Level extends LevelInterface {
                 if (tile.cell) {
                     this.add_actor(tile);
                 }
-                this.add_tile(dropping_actor, cell);
             }
             else {
                 this.add_tile(tile, cell);
@@ -3006,13 +3022,27 @@ export class Level extends LevelInterface {
             }
 
             // Otherwise, lose the game
-            this.fail(fail_reason || killer.type.name, killer, actor);
+            this.fail(fail_reason ?? killer.type.name, killer, actor);
             return;
         }
 
         // Only used for glass block atm
         if (actor.type.on_death) {
             actor.type.on_death(actor, this);
+        }
+
+        // If an actor on a button is destroyed, the button is released (as soon as it becomes an
+        // animation, if it does so)
+        let terrain = actor.cell.get_terrain();
+        if (terrain.type.is_button && terrain.is_pressed &&
+            actor.cell.get_item()?.type?.name !== 'dumbbell')
+        {
+            this.set_tile_prop(terrain, 'is_pressed', false);
+            // Seemingly a deliberate quirk of the orange button (CC2 #70 Rail Bowling relies on
+            // it): an actor destroyed on top of it doesn't release it
+            if (! terrain.type.button_ignores_destroyed_actor) {
+                terrain.type.release_button(terrain, this);
+            }
         }
 
         if (sfx) {
@@ -3107,6 +3137,9 @@ export class Level extends LevelInterface {
     }
 
     detach_actor(actor) {
+        if (actor.is_detached)
+            return;
+
         // FIXME draw detached actors; i guess this would need a sub-array on Cell eugh?  unless the
         // renderer just reads the actor list, but that seems, dubious
         this.set_tile_prop(actor, 'is_detached', true);
@@ -3192,7 +3225,7 @@ export class Level extends LevelInterface {
         }
 
         // Only used for electrified floor atm
-        if (tile.type.on_death && !tile.type.is_actor) {
+        if (tile.type.on_death && ! tile.type.is_actor) {
             tile.type.on_death(tile, this);
         }
 
@@ -3205,7 +3238,12 @@ export class Level extends LevelInterface {
             if (tile.cell[new_type.layer] && new_type.layer === LAYERS.vfx) {
                 this.remove_tile(tile.cell[new_type.layer]);
             }
-            tile.cell._remove(tile);
+            if (tile.is_detached) {
+                this.set_tile_prop(tile, 'is_detached', false);
+            }
+            else {
+                tile.cell._remove(tile);
+            }
             this.set_tile_prop(tile, 'type', new_type);
             tile.cell._add(tile);
         }
@@ -3223,6 +3261,7 @@ export class Level extends LevelInterface {
             if (! old_type.is_actor) {
                 console.warn("Transmuting a non-actor into an animation!");
             }
+
             // This is effectively a completely new object, so remove double cooldown prevention;
             // the initial cooldown MUST happen, because the renderer can't handle cooldown == speed
             if (tile.last_extra_cooldown_tic) {
@@ -3350,7 +3389,7 @@ export class Level extends LevelInterface {
             }
 
             if (type.item_traits) {
-                this.set_tile_prop(actor, 'traits', actor.traits | type.item_traits);
+                this.recompute_traits(actor);
             }
         }
         return true;

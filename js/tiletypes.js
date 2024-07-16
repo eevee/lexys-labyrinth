@@ -144,30 +144,6 @@ function _define_ice_corner(dir1, dir2) {
     };
 }
 
-function update_wireable(me, level) {
-    if (me.is_wired === undefined) {
-        //start of the level/first time, then
-        me.is_wired = level.is_tile_wired(me, false);
-        me.is_active = !me.is_wired;
-    }
-    else {
-        let new_is_wired = level.is_tile_wired(me, false);
-        if (new_is_wired && !me.is_wired)
-        {
-            //connected
-            level.set_tile_prop(me, 'is_wired', true);
-            //TODO: it'll always get on_power called later if it's wired to something already given power, right?
-            level.set_tile_prop(me, 'is_active', false);
-        }
-        else if (!new_is_wired && me.is_wired)
-        {
-            //disconnected
-            level.set_tile_prop(me, 'is_wired', false);
-            level.set_tile_prop(me, 'is_active', true);
-        }
-    }
-}
-
 function player_visual_state(me) {
     if (! me) {
         return 'normal';
@@ -229,18 +205,65 @@ function player_visual_state(me) {
     return 'normal';
 }
 
-function button_visual_state(me) {
-    if (me && me._editor_pressed) {
-        return 'pressed';
-    }
-    if (me && me.cell) {
-        let actor = me.cell.get_actor();
-        if (actor && ! actor.movement_cooldown) {
+let COMMON_BUTTON = {
+    layer: LAYERS.terrain,
+    is_button: true,
+    on_ready(me, level) {
+        me.is_pressed = false;
+        if (me.cell.get_actor() || (me.cell.get_item()?.type?.name === 'dumbbell')) {
+            me.is_pressed = true;
+            me.type.ready_press_button(me, level);
+        }
+    },
+    on_arrive(me, level, other) {
+        // Dumbbell may be holding us down (although at this point it was probably picked up)
+        if (me.is_pressed)
+            return;
+        // Actor with a feather doesn't press buttons
+        if (other.traits & ACTOR_TRAITS.weightless)
+            return;
+
+        level.sfx.play_once('button-press', me.cell);
+        level.set_tile_prop(me, 'is_pressed', true);
+        me.type.press_button(me, level, other);
+
+        // A block pushed onto a mine on top of us will hit the mine first and already be an
+        // explosion by the time this function is called, but the kill_actor death-on-button check
+        // has already happened!  So release ourselves
+        if (other.type.ttl) {
+            level.set_tile_prop(me, 'is_pressed', false);
+            me.type.release_button(me, level);
+        }
+    },
+    on_depart(me, level, other) {
+        // Actor with a feather wasn't pressing us anyway
+        if (! me.is_pressed)
+            return;
+        // Dumbbell is still holding us down
+        if (me.cell.get_item()?.type?.name === 'dumbbell')
+            return;
+        // There's still an actor here (generally from releasing a bowling ball)
+        // TODO buttons_release_via_bowling_ball
+        if (me.cell.get_actor())
+            return;
+
+        // FIXME no sfx for light switch
+        level.sfx.play_once('button-release', me.cell);
+        level.set_tile_prop(me, 'is_pressed', false);
+        me.type.release_button(me, level);
+    },
+    ready_press_button(me, level) {},
+    press_button(me, level, other) {},
+    release_button(me, level) {},
+    visual_state(me) {
+        if (me && (me._editor_pressed || me.is_pressed)) {
             return 'pressed';
         }
-    }
-    return 'released';
-}
+        else {
+            return 'released';
+        }
+    },
+};
 
 // Logic for chasing after the player (or running away); shared by both teeth and mimics
 function pursue_player(me, level) {
@@ -298,7 +321,7 @@ function pursue_player(me, level) {
 // Ugh.  Check for can_reveal_walls, but special-casing it for the pgchip ice blocks, where the
 // static property is different.  This sux!!
 function can_actually_reveal_walls(tile, level) {
-    if (level.compat.use_pgchip_ice_blocks && tile.type.name == 'ice_block')
+    if (level.compat.use_pgchip_ice_blocks && tile.type.name === 'ice_block')
         return false;
 
     return tile.type.can_reveal_walls;
@@ -322,14 +345,19 @@ const COMMON_TOOL = {
     blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
     item_priority: PICKUP_PRIORITIES.normal,
 };
+// All blocks, which most light blocks can push
 const COMMON_PUSHES = {
     dirt_block: true,
     ice_block: true,
     frame_block: true,
     circuit_block: true,
     boulder: true,
+    log: true,
     glass_block: true,
     sokoban_block: true,
+    puff_block: true,
+    toggle_block: true,
+    burr: true,
 };
 
 const TILE_TYPES = {
@@ -448,6 +476,8 @@ const TILE_TYPES = {
             }
         },
         activate(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
             level.spawn_animation(me.cell, 'puff');
             level.transmute_tile(me, 'wall');
             if (other === level.player) {
@@ -459,7 +489,7 @@ const TILE_TYPES = {
                 return;
 
             // Lynx/MS: These activate on arrival, not departure
-            if (level.compat.popwalls_pop_on_arrive) {
+            if (level.compat.popwalls_pop_on_arrive || (other.traits & ACTOR_TRAITS.weighted)) {
                 this.activate(me, level, other);
             }
         },
@@ -480,12 +510,22 @@ const TILE_TYPES = {
     popwall2: {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
+        activate(me, level, other) {
+            level.spawn_animation(me.cell, 'puff');
+            level.transmute_tile(me, 'popwall');
+        },
+        on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                me.type.activate(me, level, other);
+            }
+        },
         on_depart(me, level, other) {
             if (other.type.name === 'ghost')
                 return;
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
 
-            level.spawn_animation(me.cell, 'puff');
-            level.transmute_tile(me, 'popwall');
+            me.type.activate(me, level, other);
         },
     },
     // FIXME in a cc1 tileset, these tiles are opaque  >:S
@@ -833,6 +873,9 @@ const TILE_TYPES = {
             // CC2 quirk: ghosts don't pack down dirt, /unless/ they have hiking boots
             if (other.type.name === 'ghost' && ! (other.traits & ACTOR_TRAITS.dirtproof))
                 return;
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
+
             level.transmute_tile(me, 'floor');
             if (other === level.player) {
                 level.sfx.play_once('step-dirt', me.cell);
@@ -845,6 +888,14 @@ const TILE_TYPES = {
         blocks(me, level, other) {
             return ((other.type.name === 'player2' || other.type.name === 'doppelganger2') &&
                 ! (other.traits & ACTOR_TRAITS.dirtproof));
+        },
+        on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                level.transmute_tile(me, 'floor');
+                if (other === level.player) {
+                    level.sfx.play_once('step-dirt', me.cell);
+                }
+            }
         },
     },
     sand: {
@@ -900,12 +951,16 @@ const TILE_TYPES = {
         wire_propagation_mode: 'all',
         slide_mode: 'turntable',
         on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
             level.schedule_actor_slide(other, me.type.slide_mode, DIRECTIONS[other.direction].right);
             if (other.type.on_rotate) {
                 other.type.on_rotate(other, level, 'right');
             }
         },
         on_stand(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
             level.schedule_actor_slide(other, me.type.slide_mode);
         },
         activate(me, level) {
@@ -921,12 +976,16 @@ const TILE_TYPES = {
         wire_propagation_mode: 'all',
         slide_mode: 'turntable',
         on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
             level.schedule_actor_slide(other, me.type.slide_mode, DIRECTIONS[other.direction].right);
             if (other.type.on_rotate) {
                 other.type.on_rotate(other, level, 'left');
             }
         },
         on_stand(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
             level.schedule_actor_slide(other, me.type.slide_mode);
         },
         activate(me, level) {
@@ -952,7 +1011,13 @@ const TILE_TYPES = {
             return false;
         },
         on_arrive(me, level, other) {
-            if (other.type.name === 'ghost') {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                level.transmute_tile(me, 'gravel');
+                if (other === level.player) {
+                    level.sfx.play_once('step-dirt', me.cell);
+                }
+            }
+            else if (other.type.name === 'ghost') {
                 // Ghosts with fire boots erase fire, otherwise are unaffected
                 if (other.traits & ACTOR_TRAITS.fireproof) {
                     level.transmute_tile(me, 'floor');
@@ -963,9 +1028,8 @@ const TILE_TYPES = {
                 return;
             }
             else if (other.type.name === 'ice_block') {
-                level.transmute_tile(other, 'splash');
+                level.kill_actor(other, me, 'splash', 'splash');
                 level.transmute_tile(me, 'water');
-                level.sfx.play_once('splash', me.cell);
             }
             else {
                 level.kill_actor(other, me, 'explosion', 'bomb', 'burned');
@@ -995,8 +1059,54 @@ const TILE_TYPES = {
                 level.transmute_tile(me, 'floor');
             }
             else if (other.type.name === 'glass_block') {
+                let item = other.encased_item;
+                if (item === 'bomb' || item === 'green_bomb' || item === 'dormant_bomb') {
+                    level.transmute_tile(me, 'cracked_floor');
+                }
+                else if (item === 'xray_eye') {
+                    level.transmute_tile(me, 'fake_floor');
+                }
+                else if (item === 'speed_boots') {
+                    level.transmute_tile(me, 'dash_floor');
+                }
+                else if (item === 'bribe') {
+                    level.transmute_tile(me, 'thief_tools');
+                }
+                else if (item === 'hook') {
+                    level.transmute_tile(me, 'spikes');
+                }
+                else if (item === 'key_red') {
+                    level.transmute_tile(me, 'door_red');
+                }
+                else if (item === 'bucket_water') {
+                    // Just leave us as water
+                }
+                else if (item === 'bucket_fire') {
+                    level.transmute_tile(me, 'fire');
+                }
+                else if (item === 'railroad_sign') {
+                    level.transmute_tile(me, 'railroad');
+                    if (other.direction === 'north' || other.direction === 'south') {
+                        level.set_tile_prop(me, 'tracks', 5);
+                    }
+                    else {
+                        level.set_tile_prop(me, 'tracks', 4);
+                    }
+                    level.set_tile_prop(me, 'track_switch', null);
+                }
+                else if (item === 'lightning_bolt') {
+                    level.transmute_tile(me, 'purple_floor');
+                }
+                else if (item === 'remote_gray') {
+                    level.transmute_tile(me, 'button_gray');
+                }
+                else if (item === 'remote_green') {
+                    level.transmute_tile(me, 'button_green');
+                }
+                else {
+                    level.transmute_tile(me, 'floor');
+                }
                 level.transmute_tile(other, splash_type);
-                level.transmute_tile(me, 'floor');
             }
             else if (other.type.name === 'ice_block') {
                 level.transmute_tile(other, splash_type);
@@ -1021,6 +1131,9 @@ const TILE_TYPES = {
                 })[other.color]);
                 level.transmute_tile(other, splash_type);
             }
+            else if (other.type.name === 'puff_block') {
+                // Puff blocks float!  Do nothing
+            }
             else {
                 level.kill_actor(other, me, 'splash', null, 'drowned');
             }
@@ -1029,6 +1142,18 @@ const TILE_TYPES = {
     turtle: {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.ghost | COLLISION.fireball,
+        on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                level.transmute_tile(me, 'water');
+                // Also step the actor onto the newly formed water
+                me.type.on_arrive(me, level, other);
+                // And play a splash, unless they just became a splash themselves
+                if (! other.type.ttl) {
+                    level.spawn_animation(me.cell, 'splash_nb');
+                    level.sfx.play_once('splash', me.cell);
+                }
+            }
+        },
         on_depart(me, level, other) {
             // CC2 quirk: nothing happens if there's still an actor on us (i.e. dynamite)
             if (me.cell.get_actor())
@@ -1036,6 +1161,8 @@ const TILE_TYPES = {
 
             // Gliders don't sink us (but ghosts do)
             if (other.type.name === 'glider')
+                return;
+            if (other.traits & ACTOR_TRAITS.weightless)
                 return;
 
             level.transmute_tile(me, 'water');
@@ -1054,11 +1181,26 @@ const TILE_TYPES = {
             if (other.traits & ACTOR_TRAITS.iceproof)
                 return;
 
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                // Very similar to turtle...
+                level.transmute_tile(me, 'water');
+                // Also step the actor onto the newly formed water
+                me.type.on_arrive(me, level, other);
+                // And play a splash, unless they just became a splash themselves
+                if (! other.type.ttl) {
+                    level.spawn_animation(me.cell, 'splash_nb');
+                    level.sfx.play_once('splash', me.cell);
+                }
+                return;
+            }
+
             level.schedule_actor_slide(other, me.type.slide_mode);
         },
         on_depart(me, level, other) {
             // Cerises don't break cracked terrain
             if (other.type.name === 'player2' || other.type.name === 'doppelganger2')
+                return;
+            if (other.traits & ACTOR_TRAITS.weightless)
                 return;
 
             level.transmute_tile(me, 'water');
@@ -1075,6 +1217,11 @@ const TILE_TYPES = {
                 return;
 
             level.schedule_actor_slide(other, me.type.slide_mode);
+        },
+        on_depart(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                level.transmute_tile(me, 'cracked_ice');
+            }
         },
     },
     ice_sw: _define_ice_corner('south', 'west'),
@@ -1152,6 +1299,8 @@ const TILE_TYPES = {
         on_arrive(me, level, other) {
             if (other.type.name === 'ghost')
                 return;
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
 
             // XXX this crashes if i remove the condition?
             if (level.compat.bombs_detonate_on_arrive) {
@@ -1160,6 +1309,8 @@ const TILE_TYPES = {
         },
         on_stand(me, level, other) {
             if (other.type.name === 'ghost')
+                return;
+            if (other.traits & ACTOR_TRAITS.weightless)
                 return;
 
             // Lynx: Bombs detonate on arrival, not on idle
@@ -1214,11 +1365,7 @@ const TILE_TYPES = {
     },
     cracked_floor: {
         layer: LAYERS.terrain,
-        on_depart(me, level, other) {
-            // Cerises don't break cracked terrain
-            if (other.type.name === 'player2' || other.type.name === 'doppelganger2')
-                return;
-
+        crack(me, level, other) {
             level.spawn_animation(me.cell, 'puff');
             if (other === level.player) {
                 level.sfx.play_once('popwall', me.cell);
@@ -1231,6 +1378,20 @@ const TILE_TYPES = {
             if (one_south && one_south.get_terrain().type.name === 'hole') {
                 me.type.on_ready(one_south.get_terrain(), level);
             }
+        },
+        on_arrive(me, level, other) {
+            if (other.traits & ACTOR_TRAITS.weighted) {
+                me.type.crack(me, level, other);
+            }
+        },
+        on_depart(me, level, other) {
+            // Cerises don't break cracked terrain
+            if (other.type.name === 'player2' || other.type.name === 'doppelganger2')
+                return;
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
+
+            me.type.crack(me, level, other);
         },
     },
     thief_tools: {
@@ -1380,6 +1541,7 @@ const TILE_TYPES = {
         movement_speed: 4,
         pushes: {
             // Ice blocks specifically cannot push dirt blocks
+            // FIXME probably they should only be able to push other light blocks
             ...COMMON_PUSHES,
             dirt_block: false,
         },
@@ -1388,10 +1550,9 @@ const TILE_TYPES = {
             // XXX what if i'm in motion?
             if (other.type.name === 'fireball' && ! level.compat.use_pgchip_ice_blocks) {
                 let terrain = me.cell.get_terrain();
-                if (terrain.type.name === 'floor') {
-                    level.transmute_tile(me, 'splash');
+                if (terrain.type.name === 'floor' || terrain.type.name === 'water') {
+                    level.kill_actor(me, other, 'splash', 'splash');
                     level.transmute_tile(terrain, 'water');
-                    level.sfx.play_once('splash', me.cell);
                 }
             }
         },
@@ -1463,6 +1624,17 @@ const TILE_TYPES = {
             }
         },
     },
+    log: {
+        layer: LAYERS.actor,
+        is_actor: true,
+        is_block: true,
+        collision_mask: COLLISION.block_cc2,
+        blocks_collision: COLLISION.all,
+        item_pickup_priority: PICKUP_PRIORITIES.always,
+        visual_state() {
+            return 'standing';
+        },
+    },
     glass_block: {
         layer: LAYERS.actor,
         collision_mask: COLLISION.block_cc2,
@@ -1511,6 +1683,23 @@ const TILE_TYPES = {
             }
         }
     },
+    puff_block: {
+        layer: LAYERS.actor,
+        is_actor: true,
+        is_block: true,
+        collision_mask: COLLISION.block_cc2,
+        blocks_collision: COLLISION.all,
+        item_pickup_priority: PICKUP_PRIORITIES.never,
+        movement_speed: 4,
+        pushes: {
+            // Super-light: can only push more of itself
+            puff_block: true,
+        },
+        visual_state() {
+            return 'standing';
+        },
+    },
+
     green_floor: {
         layer: LAYERS.terrain,
         green_toggle_counterpart: 'green_wall',
@@ -1572,6 +1761,8 @@ const TILE_TYPES = {
         on_arrive(me, level, other) {
             if (other.type.name === 'ghost')
                 return;
+            if (other.traits & ACTOR_TRAITS.weightless)
+                return;
 
             // Unlike regular bombs, these only seem to respond to being stepped on, not stood on
             level.remove_tile(me);
@@ -1631,39 +1822,25 @@ const TILE_TYPES = {
         },
     },
     sokoban_button: {
+        ...COMMON_BUTTON,
         layer: LAYERS.terrain,
         populate_defaults(me) {
             me.color = 'red';
-            me.pressed = false;
-        },
-        on_ready(me, level) {
-            let actor = me.cell.get_actor();
-            if (actor && ! (actor.type.name === 'sokoban_block' && actor.color !== me.color)) {
-                // Already held down, make sure the level knows
-                me.pressed = true;
-                level.press_sokoban(me.color);
-            }
         },
         on_arrive(me, level, other) {
-            if (me.pressed)
-                return;
             if (other.type.name === 'sokoban_block' && me.color !== other.color)
                 return;
-            level.set_tile_prop(me, 'pressed', true);
-            level.sfx.play_once('button-press', me.cell);
 
+            COMMON_BUTTON.on_arrive(me, level, other);
+        },
+        press_button(me, level) {
             level.press_sokoban(me.color);
         },
-        on_depart(me, level, other) {
-            if (! me.pressed)
-                return;
-            level.set_tile_prop(me, 'pressed', false);
-            level.sfx.play_once('button-release', me.cell);
-
+        release_button(me, level) {
             level.unpress_sokoban(me.color);
         },
         visual_state(me) {
-            return (me.color ?? 'red') + '_' + (me.pressed ? 'pressed' : 'released');
+            return (me.color ?? 'red') + '_' + COMMON_BUTTON.visual_state(me);
         },
     },
     sokoban_wall: {
@@ -1761,13 +1938,9 @@ const TILE_TYPES = {
                 level.set_tile_prop(me, 'presses', 0);
             }
         },
-        add_press_ready(me, level, other) {
-            // Same as below, but without ejection
+        add_press(me, level, eject) {
             level.set_tile_prop(me, 'presses', (me.presses ?? 0) + 1);
-        },
-        add_press(me, level, is_wire = false) {
-            level.set_tile_prop(me, 'presses', me.presses + 1);
-            if (me.presses === 1 && ! is_wire) {
+            if (me.presses === 1 && eject) {
                 // Free any actor on us, if we went from 0 to 1 presses (i.e. closed to open)
                 let actor = me.cell.get_actor();
                 if (actor) {
@@ -1798,7 +1971,7 @@ const TILE_TYPES = {
         },
         on_power(me, level) {
             // Treat being powered or not as an extra kind of brown button press
-            me.type.add_press(me, level, true);
+            me.type.add_press(me, level, false);
         },
         on_depower(me, level) {
             me.type.remove_press(me, level);
@@ -1818,7 +1991,8 @@ const TILE_TYPES = {
         wire_propagation_mode: 'none',
         _blob_mogrifications: ['glider', 'paramecium', 'fireball', 'bug', 'walker', 'ball', 'teeth', 'tank_blue', 'teeth_timid'],
         on_begin(me, level) {
-            update_wireable(me, level);
+            me.is_wired = level.is_tile_wired(me, false);
+            me.is_active = ! me.is_wired;
         },
         on_arrive(me, level, other) {
             // Note: Transmogrifiers technically contain wires the way teleports do, and CC2 uses
@@ -1828,6 +2002,8 @@ const TILE_TYPES = {
             // (This probably doesn't matter because the CC2 editor draws wires between cell
             // centers, not from center to edge.  Maybe that's a good idea.)
             if (! me.is_active)
+                return;
+            if (other.traits & ACTOR_TRAITS.weightless)
                 return;
             let name = other.type.name;
             if (other.type.is_actor && other.type.transmogrifies_into) {
@@ -1970,10 +2146,8 @@ const TILE_TYPES = {
         contains_wire: true,
         wire_propagation_mode: 'none',
         on_begin(me, level) {
-            // FIXME must be connected to something that can convey current: a wire, a switch, a
-            // blue teleporter, etc; NOT nothing, a wall, a transmogrifier, a force floor, etc.
-            // this is also how blue teleporters, transmogrifiers, and railroads work!
-            update_wireable(me, level);
+            me.is_wired = level.is_tile_wired(me);
+            me.is_active = ! me.is_wired;
         },
         *teleport_dest_order(me, level, other) {
             // Wired red teleporters can be turned off, which disconnects them from every other red
@@ -2215,12 +2389,60 @@ const TILE_TYPES = {
             return me && me.powered_edges ? 'active' : 'inactive';
         },
     },
+    scanner: {
+        layer: LAYERS.terrain,
+        wire_propagation_mode: 'none',
+        // Same rules as cloner, I guess?  TODO can we just allow anything on an empty one?
+        blocks_collision: COLLISION.real_player | COLLISION.block_cc1 | COLLISION.monster_typical,
+        // TODO other trap rules??  what if it doesn't trap at all?  unclear if that's useful.  i
+        // guess it would act like a button then, which is boring tbh
+        on_ready(me, level) {
+            me.emitting = false;
+        },
+        traps(me, level, other) {
+            return ! other.type.is_real_player;
+        },
+        is_emitting(me, level) {
+            return me.emitting;
+        },
+        update_power_emission(me, level) {
+            let template = me.cell.get_actor();
+            if (! template) {
+                level.set_tile_prop(me, 'emitting', false);
+                return;
+            }
+
+            for (let actor of level.actors) {
+                if (actor.type.name !== template.type.name)
+                    continue;
+
+                let terrain = actor.cell.get_terrain();
+                if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
+                    continue;
+
+                // Found one!
+                level.set_tile_prop(me, 'emitting', true);
+                return;
+            }
+
+            level.set_tile_prop(me, 'emitting', false);
+        },
+        // TODO toggle range on gray button?  is that too much idk
+        visual_state(me) {
+            if (me && me.cell && (me.cell.get_actor() || me.cell.get_item())) {
+                return 'active';
+            }
+            else {
+                return 'inactive';
+            }
+        },
+    },
 
     // ------------------------------------------------------------------------------------------------
     // Buttons
     button_blue: {
-        layer: LAYERS.terrain,
-        do_button(level) {
+        ...COMMON_BUTTON,
+        press_button(me, level) {
             // Flip direction of all blue tanks
             for (let actor of level.actors) {
                 // TODO generify somehow??
@@ -2236,99 +2458,67 @@ const TILE_TYPES = {
                 level.set_tile_prop(actor, 'pending_reverse', ! actor.pending_reverse);
             }
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-            me.type.do_button(level);
-        },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
     },
     button_yellow: {
-        layer: LAYERS.terrain,
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
+        ...COMMON_BUTTON,
+        press_button(me, level, other) {
             for (let actor of level.actors) {
                 if (actor.type.name === 'tank_yellow') {
                     level.set_tile_prop(actor, 'pending_decision', other.direction);
                 }
             }
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
     },
     button_green: {
-        layer: LAYERS.terrain,
-        do_button(level) {
+        ...COMMON_BUTTON,
+        press_button(me, level) {
             level.pending_green_toggle = ! level.pending_green_toggle;
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-            this.do_button(level);
-        },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
     },
     button_brown: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         connects_to: new Set(['trap']),
         connect_order: 'forward',
-        on_ready(me, level) {
-            // Inform the trap of any actors that start out holding us down
-            let trap = me.connection;
-            if (! (trap && trap.cell))
-                return;
-
-            if (me.cell.get_actor()) {
-                trap.type.add_press_ready(trap, level);
-            }
-        },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-
+        ready_press_button(me, level) {
             let trap = me.connection;
             if (trap && trap.cell && trap.type.name === 'trap') {
-                trap.type.add_press(trap, level);
+                trap.type.add_press(trap, level, false);
             }
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-
+        press_button(me, level) {
+            let trap = me.connection;
+            if (trap && trap.cell && trap.type.name === 'trap') {
+                trap.type.add_press(trap, level, true);
+            }
+        },
+        release_button(me, level) {
             let trap = me.connection;
             if (trap && trap.cell && trap.type.name === 'trap') {
                 trap.type.remove_press(trap, level);
             }
         },
-        visual_state: button_visual_state,
     },
     button_red: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         connects_to: new Set(['cloner']),
         connect_order: 'forward',
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-
+        press_button(me, level) {
             let cloner = me.connection;
             if (cloner && cloner.cell && cloner.type.name === 'cloner') {
                 cloner.type.activate(cloner, level);
             }
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
     },
     button_orange: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
+        // CC2 quirk/bug: an actor destroyed atop an orange button doesn't act like the button was
+        // released, so it permanently toggles the flame jet
+        button_ignores_destroyed_actor: true,
         connects_to: new Set(['flame_jet_off', 'flame_jet_on']),
         connect_order: 'diamond',
         // Both stepping on and leaving the button have the same effect: toggle the state of the
         // connected flame jet
-        _toggle_flame_jet(me, level, other) {
+        _toggle_flame_jet(me, level) {
             let jet = me.connection;
             if (jet && jet.cell && (
                 jet.type.name === 'flame_jet_off' || jet.type.name === 'flame_jet_on'))
@@ -2336,94 +2526,51 @@ const TILE_TYPES = {
                 jet.type.activate(jet, level);
             }
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-
-            me.type._toggle_flame_jet(me, level, other);
+        press_button(me, level) {
+            me.type._toggle_flame_jet(me, level);
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-
-            me.type._toggle_flame_jet(me, level, other);
+        release_button(me, level) {
+            me.type._toggle_flame_jet(me, level);
         },
-        visual_state: button_visual_state,
     },
     button_cyan: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         connects_to: new Set(['electrified_floor']),
         connect_order: 'diamond',
-        on_ready(me, level) {
-            // Inform the floor of any actors that start out holding us down
-            let floor = me.connection;
-            if (! (floor && floor.cell))
-                return;
-
-            if (me.cell.get_actor()) {
-                floor.type.add_press_ready(floor, level);
-            }
+        ready_press_button(me, level) {
+            me.type.press_button(me, level);
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-
+        press_button(me, level) {
             // Electrified floors are active while at least one connected button is pressed
             let floor = me.connection;
             if (floor && floor.cell && floor.type.name === 'electrified_floor') {
                 floor.type.add_press(floor, level);
             }
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
+        release_button(me, level) {
             let floor = me.connection;
             if (floor && floor.cell && floor.type.name === 'electrified_floor') {
                 floor.type.remove_press(floor, level);
             }
         },
-        visual_state: button_visual_state,
     },
     button_pink: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         contains_wire: true,
         wire_propagation_mode: 'none',
         is_emitting(me, level) {
-            // We emit current as long as there's an actor fully on us
-            let actor = me.cell.get_actor();
-            return (actor && actor.movement_cooldown === 0);
+            // We emit current as long as we're held down
+            return me.is_pressed;
         },
-        update_power_emission(me, level) {
-        },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-        },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
-    },
-    button_pink_framed: {
-        // TODO on_gray_button
-        layer: LAYERS.terrain,
-        contains_wire: true,
-        wire_propagation_mode: 'none',
-        is_emitting(me, level) {
-            // We emit current as long as there's an actor fully on us
-            let actor = me.cell.get_actor();
-            return (actor && actor.movement_cooldown === 0);
-        },
-        update_power_emission(me, level) {
-        },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-        },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
+        update_power_emission(me, level) {},
+        press_button(me, level, other) {},
     },
     button_black: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         contains_wire: true,
         wire_propagation_mode: 'cross',
         on_ready(me, level) {
+            COMMON_BUTTON.on_ready(me, level);
             me.emitting = true;
             me.next_emitting = true;
         },
@@ -2436,30 +2583,17 @@ const TILE_TYPES = {
         // on accident, but it might be to compensate for logic gates firing quickly...?
         // Same applies to light switches, but NOT pink buttons.
         update_power_emission(me, level) {
-            let actor = me.cell.get_actor();
             let ret = me.emitting;
             level.set_tile_prop(me, 'emitting', me.next_emitting);
-            level.set_tile_prop(me, 'next_emitting', ! (actor && actor.movement_cooldown === 0));
+            level.set_tile_prop(me, 'next_emitting', ! me.is_pressed);
             return ret;
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
-        },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
     },
     button_gray: {
-        layer: LAYERS.terrain,
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
+        ...COMMON_BUTTON,
+        press_button(me, level) {
             level.do_gray_button(me.cell);
         },
-        on_depart(me, level, other) {
-            level.sfx.play_once('button-release', me.cell);
-        },
-        visual_state: button_visual_state,
     },
     // Logic gates, all consolidated into a single tile type
     // TODO maybe...  don't?  maybe split up?  idk
@@ -2644,10 +2778,11 @@ const TILE_TYPES = {
     },
     // Light switches, kinda like the pink/black buttons but persistent
     light_switch_off: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         contains_wire: true,
         wire_propagation_mode: 'none',
         on_ready(me, level) {
+            COMMON_BUTTON.on_ready(me, level);
             me.emitting = false;
         },
         // See button_black's commentary on the timing here
@@ -2663,18 +2798,18 @@ const TILE_TYPES = {
                 level.set_tile_prop(me, 'emitting', false);
             }
         },
-        on_arrive(me, level, other) {
+        press_button(me, level) {
             // TODO distinct sfx?  more clicky?
-            level.sfx.play_once('button-press', me.cell);
             level.transmute_tile(me, 'light_switch_on');
             level.set_tile_prop(me, 'is_first_frame', true);
         },
     },
     light_switch_on: {
-        layer: LAYERS.terrain,
+        ...COMMON_BUTTON,
         contains_wire: true,
         wire_propagation_mode: 'none',
         on_ready(me, level) {
+            COMMON_BUTTON.on_ready(me, level);
             me.emitting = true;
         },
         // See button_black's commentary on the timing here
@@ -2690,8 +2825,8 @@ const TILE_TYPES = {
                 level.set_tile_prop(me, 'emitting', true);
             }
         },
-        on_arrive(me, level, other) {
-            level.sfx.play_once('button-press', me.cell);
+        press_button(me, level) {
+            // TODO distinct sfx?  more clicky?
             level.transmute_tile(me, 'light_switch_off');
             level.set_tile_prop(me, 'is_first_frame', true);
         },
@@ -2929,6 +3064,9 @@ const TILE_TYPES = {
         transmogrifies_into: 'paramecium',
         // also doesn't cause turtles to disappear, but we don't have a trait for just that
         innate_traits: ACTOR_TRAITS.waterproof,
+        pushes: {
+            puff_block: true,
+        },
         decide_movement(me, level) {
             // turn left: preserve current direction; if that doesn't work, turn left, then right,
             // then back the way we came
@@ -3251,8 +3389,7 @@ const TILE_TYPES = {
                 // bowling balls in the process of being released from a cloner
                 return;
             }
-            level.sfx.play_once('bomb', me.cell);
-            level.transmute_tile(me, 'explosion');
+            level.kill_actor(me, me, 'explosion', 'bomb');
         },
     },
     xray_eye: {
@@ -3320,6 +3457,22 @@ const TILE_TYPES = {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.all_but_real_player,
     },
+    feather: {
+        ...COMMON_TOOL,
+        item_traits: ACTOR_TRAITS.weightless,
+        on_drop(level, cell, owner) {
+            // If we're dropped while an actor is standing on a button, they become weighted and
+            // press that button
+            let terrain = cell.get_terrain();
+            if (! (owner.traits & ACTOR_TRAITS.weightless) && terrain.type.is_button) {
+                terrain.type.on_arrive(terrain, level, owner);
+            }
+        },
+    },
+    dumbbell: {
+        ...COMMON_TOOL,
+        item_traits: ACTOR_TRAITS.weighted,
+    },
     remote_gray: {
         ...COMMON_TOOL,
         on_drop(level, cell) {
@@ -3358,6 +3511,12 @@ const TILE_TYPES = {
                 level.sfx.play_once('step-fire', me.cell);
                 level.remove_tile(me);
             }
+        },
+    },
+    puff_block_packed: {
+        ...COMMON_TOOL,
+        on_drop(level, cell, owner) {
+            return 'puff_block';
         },
     },
 

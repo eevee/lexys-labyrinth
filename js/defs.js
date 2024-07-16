@@ -329,6 +329,15 @@ export const COMPAT_FLAG_CATEGORIES = [{
 }, {
     title: "Terrain",
     flags: [{
+        key: 'buttons_release_via_bowling_ball',
+        label: "Non-wire buttons are released when dropping a bowling ball",
+        rulesets: new Set(['steam-strict']),
+    }, {
+        // TODO not implemented yet
+        key: 'trap_wires_override_buttons',
+        label: "Wired traps can't be held open by brown buttons",
+        rulesets: new Set(['steam-strict']),
+    }, {
         key: 'green_teleports_can_fail',
         label: "Green teleporters sometimes fail",
         rulesets: new Set(['steam-strict']),

@@ -1403,6 +1403,7 @@ export const LL_TILESET_LAYOUT = {
     remote_green: [11, 14],
     bucket_water: [8, 15],
     bucket_fire: [9, 15],
+    puff_block_packed: [10, 15],
 
     conveyor_n: {
         __special__: 'animated',
@@ -1610,7 +1611,11 @@ export const LL_TILESET_LAYOUT = {
         open: [1, 23],
         closed: [1, 22],
     },
-    scanner: [2, 22],
+    scanner: {
+        __special__: 'visual-state',
+        active: [2, 22],
+        inactive: [2, 23],
+    },
     button_cyan: {
         __special__: 'visual-state',
         released: [5, 22],
@@ -1697,6 +1702,12 @@ export const LL_TILESET_LAYOUT = {
         __special__: 'arrows',
         base: [2, 24],
         arrows: [2, 25],
+    },
+    puff_block: {
+        __special__: 'perception',
+        modes: new Set(['editor', 'xray']),
+        hidden: [3, 24],
+        revealed: [3, 25],
     },
     boulder: {
         __special__: 'animated',
