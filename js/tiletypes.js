@@ -3095,13 +3095,10 @@ const TILE_TYPES = {
             // there haven't been any compat problems so far...)
             level.set_tile_prop(me, 'timer', 85);
             level.transmute_tile(me, 'dynamite_lit');
-            // Actors are expected to have this, so populate it
+            // Populate some expected actor properties
+            level.set_tile_prop(me, 'direction', other.direction);
             level.set_tile_prop(me, 'movement_cooldown', 0);
             level.add_actor(me);
-            // Dynamite that lands on a force floor is moved by it, and dynamite that lands on a
-            // button holds it down
-            // TODO is there anything this should NOT activate?
-            level.step_on_cell(me, me.cell);
         },
     },
     dynamite_lit: {
