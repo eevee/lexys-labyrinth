@@ -3548,6 +3548,9 @@ const TILE_TYPES = {
                 let terrain = me.cell.get_terrain();
                 if (terrain && terrain.type.name === 'floor' && ! terrain.wire_directions &&
                     item && ((item.type.blocks_collision ?? 0) & COLLISION.monster_typical) &&
+                    // Dormant bombs block monsters, but (a) they're created by another compat flag
+                    // and (b) they'll become a mine as soon as we move, so they're exempt
+                    item.type.name !== 'dormant_bomb' &&
                     ! (level.compat.monsters_ignore_keys && item.type.is_key))
                 {
                     terrain.type = TILE_TYPES['dirt'];
