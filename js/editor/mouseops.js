@@ -2896,9 +2896,17 @@ export class CameraEraseOperation extends MouseOperation {
     handle_press(pos, ev) {
         let target = ev.target.closest('.overlay-camera');
         if (target) {
-            let index = parseInt(target.getAttribute('data-region-index'), 10);
+            let target_index = parseInt(target.getAttribute('data-region-index'), 10);
             target.remove();
-            this.editor.stored_level.camera_regions.splice(index, 1);
+            this.editor.stored_level.camera_regions.splice(target_index, 1);
+
+            // Shift down the indices on all the other regions
+            for (let el of this.editor.connections_g.querySelectorAll('rect.overlay-camera')) {
+                let index = parseInt(el.getAttribute('data-region-index'), 10);
+                if (index > target_index) {
+                    el.setAttribute('data-region-index', index - 1);
+                }
+            }
         }
     }
 }

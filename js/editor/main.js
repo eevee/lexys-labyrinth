@@ -1207,7 +1207,11 @@ export class Editor extends PrimaryView {
         }
         // TODO why are these in connections_g lol
         for (let [i, region] of this.stored_level.camera_regions.entries()) {
-            let el = mk_svg('rect.overlay-camera', {x: region.x, y: region.y, width: region.width, height: region.height});
+            let el = mk_svg('rect.overlay-camera', {
+                x: region.x, y: region.y,
+                width: region.width, height: region.height,
+                'data-region-index': i,
+            });
             this.connections_g.append(el);
         }
 
