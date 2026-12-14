@@ -238,15 +238,29 @@ export class CanvasRenderer {
         let ymargin = (this.viewport_size_y - 1) / 2;
         let [px, py] = this.level.player.visual_position(update_progress, packet.update_rate);
         // Figure out where to start drawing
-        // TODO support overlapping regions better
         let x0 = px - xmargin;
         let y0 = py - ymargin;
-        for (let region of this.level.stored_level.camera_regions) {
-            if (px >= region.left && px < region.right &&
-                py >= region.top && py < region.bottom)
-            {
-                x0 = Math.max(region.left, Math.min(region.right - this.viewport_size_x, x0));
-                y0 = Math.max(region.top, Math.min(region.bottom - this.viewport_size_y, y0));
+        // If the player is within multiple overlapping camera regions, use whichever requires
+        // adjusting the camera less overall.  That allows L-shaped hallway corners to work
+        if (this.level.stored_level.camera_regions.length > 0) {
+            let camera_dx = null, camera_dy = null;
+            for (let region of this.level.stored_level.camera_regions) {
+                if (px >= region.left && px < region.right &&
+                    py >= region.top && py < region.bottom)
+                {
+                    let dx = Math.max(region.left, Math.min(region.right - this.viewport_size_x, x0)) - x0;
+                    let dy = Math.max(region.top, Math.min(region.bottom - this.viewport_size_y, y0)) - y0;
+                    if (camera_dx === null ||
+                        Math.abs(dx) + Math.abs(dy) < Math.abs(camera_dx) + Math.abs(camera_dy))
+                    {
+                        camera_dx = dx;
+                        camera_dy = dy;
+                    }
+                }
+            }
+            if (camera_dx !== null) {
+                x0 += camera_dx;
+                y0 += camera_dy;
             }
         }
         // Always keep us within the level bounds, unless the level is smaller than the viewport
