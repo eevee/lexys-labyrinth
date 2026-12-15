@@ -2462,11 +2462,7 @@ const TILE_TYPES = {
     button_yellow: {
         ...COMMON_BUTTON,
         press_button(me, level, other) {
-            for (let actor of level.actors) {
-                if (actor.type.name === 'tank_yellow') {
-                    level.set_tile_prop(actor, 'pending_decision', other.direction);
-                }
-            }
+            level.pending_yellow_direction = other.direction;
         },
     },
     button_green: {

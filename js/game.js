@@ -964,6 +964,7 @@ export class Level extends LevelInterface {
         }
 
         this.pending_green_toggle = false;
+        this.pending_yellow_direction = null;
     }
 
     // Decision phase: all actors decide on their movement "simultaneously"
@@ -1445,6 +1446,16 @@ export class Level extends LevelInterface {
             if (this.undo_enabled) {
                 this.pending_undo.toggle_green_tiles = true;
             }
+        }
+
+        if (this.pending_yellow_direction) {
+            // Apply yellow button press, only at the end of the tic
+            for (let actor of this.actors) {
+                if (actor.type.name === 'tank_yellow') {
+                    this.set_tile_prop(actor, 'pending_decision', this.pending_yellow_direction);
+                }
+            }
+            this.pending_yellow_direction = null;
         }
 
         this._check_sokoban_buttons();
