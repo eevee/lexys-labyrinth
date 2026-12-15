@@ -3435,7 +3435,8 @@ export class Level extends LevelInterface {
     // Note that this doesn't support CC1 mode, but only CC2 and LL tools are individually taken
     take_tool_from_actor(actor, name) {
         if (actor.toolbelt) {
-            let index = actor.toolbelt.indexOf(name);
+            // CC2 takes the "first" instance, but our inventory is "backwards", so take the last
+            let index = actor.toolbelt.lastIndexOf(name);
             if (index >= 0) {
                 this._stash_toolbelt(actor);
                 actor.toolbelt.splice(index, 1);
