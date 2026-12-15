@@ -2148,6 +2148,17 @@ export class Level extends LevelInterface {
         // being able to follow us through a swivel (which we haven't swiveled at decision time).
         if (this.compat.use_legacy_hooking && (actor.traits & ACTOR_TRAITS.adhesive)) {
             let behind_cell = this.get_neighboring_cell(orig_cell, DIRECTIONS[direction].opposite);
+            if (this.compat.hook_wraps_around_grid &&
+                ! behind_cell && (direction === 'west' || direction === 'east'))
+            {
+                // Boy I love C programmers.  Yes this is what CC2 does.  Yes really.  I think it's
+                // a good sign that it's weird and awkward to do this on purpose in LL.
+                let i = this.coords_to_scalar(orig_cell.x, orig_cell.y);
+                i -= DIRECTIONS[direction].movement[0];
+                if (0 <= i && i < this.linear_cells.length) {
+                    behind_cell = this.linear_cells[i];
+                }
+            }
             if (behind_cell) {
                 let behind_actor = behind_cell.get_actor();
                 if (behind_actor && actor.can_pull(behind_actor, direction)) {

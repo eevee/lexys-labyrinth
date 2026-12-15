@@ -286,6 +286,10 @@ export const COMPAT_FLAG_CATEGORIES = [{
         label: "Pulling blocks with the hook happens earlier, and may prevent moving",
         rulesets: new Set(['steam', 'steam-strict']),
     }, {
+        key: 'hook_wraps_around_grid',
+        label: "Hooking wraps around the grid",
+        rulesets: new Set(['steam-strict']),
+    }, {
         key: 'no_directly_pushing_sliding_blocks',
         label: "Pushing sliding blocks queues a move, rather than moving them right away",
         rulesets: new Set(['steam', 'steam-strict']),
@@ -333,7 +337,7 @@ export const COMPAT_FLAG_CATEGORIES = [{
         label: "Non-wire buttons are released when dropping a bowling ball",
         rulesets: new Set(['steam-strict']),
     }, {
-        // TODO not implemented yet
+        // TODO not implemented or documented yet
         key: 'trap_wires_override_buttons',
         label: "Wired traps can't be held open by brown buttons",
         rulesets: new Set(['steam-strict']),
@@ -383,6 +387,7 @@ export const COMPAT_FLAG_CATEGORIES = [{
         label: "Mines under players detonate when the level starts",
         rulesets: new Set(['steam-strict']),
     }, {
+        // XXX what does MS do here?
         key: 'keys_overflow_at_256',
         label: "Key counts overflow at 256",
         rulesets: new Set(['steam-strict', 'lynx']),
