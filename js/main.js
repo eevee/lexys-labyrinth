@@ -3720,7 +3720,7 @@ class CompatOverlay extends DialogOverlay {
         this.root.elements[key].closest('li').classList.toggle('-checked', value);
     }
 
-    save(permanent) {
+    save() {
         let flags = {};
         for (let compat of this.all_compat_flags) {
             if (this.root.elements[compat.key].checked) {
@@ -3730,11 +3730,6 @@ class CompatOverlay extends DialogOverlay {
 
         let ruleset = this.root.elements['__ruleset__'].value;
         this.conductor.set_compat(ruleset, flags);
-
-        // If the player is currently idle at the start of a level, ask it to restart
-        if (this.conductor.player.state === 'waiting') {
-            this.conductor.player.restart_level();
-        }
     }
 
     remember() {
@@ -4598,6 +4593,11 @@ class Conductor {
         document.querySelector('#main-compat output').textContent = COMPAT_RULESET_LABELS[ruleset];
 
         this.compat = flags;
+
+        // If the player is currently idle at the start of a level, ask it to restart
+        if (this.player && this.player.state === 'waiting') {
+            this.player.restart_level();
+        }
     }
 
     save_stash() {
@@ -4845,6 +4845,14 @@ class Conductor {
                 let n = parseInt(params.get('n'), 10);
                 if (n) {
                     this.maybe_change_level(n - 1);
+                }
+            }
+
+            // TODO syntax to toggle individual flags here?
+            if (params.has('compat')) {
+                let compat_ruleset = params.get('compat');
+                if (compat_ruleset !== 'custom' && COMPAT_RULESET_LABELS[compat_ruleset]) {
+                    this.set_compat(compat_ruleset, compat_flags_for_ruleset(compat_ruleset));
                 }
             }
         }
