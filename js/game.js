@@ -37,7 +37,7 @@ export class Tile {
                 }
             }
         }
-        if (traits & (ACTOR_TRAITS.weightless | ACTOR_TRAITS.weighted)) {
+        if ((traits & ACTOR_TRAITS.weightless) && (traits & ACTOR_TRAITS.weighted)) {
             // These two cancel out, even if you have more of one than the other
             traits &= ~(ACTOR_TRAITS.weightless | ACTOR_TRAITS.weighted);
         }
