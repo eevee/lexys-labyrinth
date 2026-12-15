@@ -2449,11 +2449,8 @@ const TILE_TYPES = {
                 if (actor.type.name !== 'tank_blue')
                     continue;
 
-                if (! level.compat.blue_tanks_reverse_on_cloners &&
-                    (actor.slide_mode || actor.cell.has('cloner')))
-                {
+                if (! level.compat.blue_tanks_reverse_on_cloners && actor.cell.has('cloner'))
                     continue;
-                }
 
                 level.set_tile_prop(actor, 'pending_reverse', ! actor.pending_reverse);
             }
