@@ -3218,15 +3218,11 @@ export class Level extends LevelInterface {
         if (this.compat.force_lynx_animation_lengths) {
             // Lynx animation duration is 12 tics, but it drops one if necessary to make the
             // animation end on an odd tic (???) and that takes step parity into account
-            // because I guess it uses the global clock (?????????????????).  Also, unlike CC2, Lynx
-            // animations are removed once their cooldown goes BELOW zero, so to simulate that we
-            // make the animation one tic longer.
-            // XXX wait am i sure that cc2 doesn't work that way too?
-            duration = (12 + (this.tic_counter + this.step_parity) % 2) * 3;
+            // because I guess it uses the global clock (?????????????????).
+            duration = (12 + (this.tic_counter + this.step_parity) % 2 - 1) * 3;
         }
         this.set_tile_prop(tile, 'movement_speed', duration);
         this.set_tile_prop(tile, 'movement_cooldown', duration);
-        this.do_extra_cooldown(tile);
     }
 
     spawn_animation(cell, name) {
@@ -3240,11 +3236,6 @@ export class Level extends LevelInterface {
         }
         let tile = new Tile(type);
         this._init_animation(tile);
-        // Note that newly-spawned animations don't have their cooldown decremented right away, and
-        // in the case of lilypads, this has gameplay implications.  I can't just not tick them down
-        // or the renderer will break, so cheat by extending the duration by a tic
-        this.set_tile_prop(tile, 'movement_speed', tile.movement_speed + 3);
-        this.set_tile_prop(tile, 'movement_cooldown', tile.movement_cooldown + 3);
         this.add_tile(tile, cell);
         this.add_actor(tile);
     }
