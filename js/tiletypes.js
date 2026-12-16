@@ -132,14 +132,7 @@ function _define_ice_corner(dir1, dir2) {
             if (other.traits & ACTOR_TRAITS.iceproof)
                 return;
 
-            level.schedule_actor_slide(other, me.type.slide_mode);
-        },
-        on_stand(me, level, other) {
-            if (other.traits & ACTOR_TRAITS.iceproof)
-                return;
-
-            //level.schedule_actor_slide(other, me.type.slide_mode, direction);
-            level.set_tile_prop(other, 'direction', direction_map[other.direction]);
+            level.schedule_actor_slide(other, me.type.slide_mode, direction_map[other.direction] ?? other.direction);
         },
     };
 }

@@ -1131,7 +1131,7 @@ export class Level extends LevelInterface {
 
         // If we're blocked (and didn't become an animation, which no longer moves), we might bonk
         if (! success && ! actor.type.ttl) {
-            success = this._possibly_bonk(actor, direction);
+            success = this._handle_bonk(actor, direction);
         }
 
         // Track when the player is blocked for visual effect
@@ -1152,7 +1152,7 @@ export class Level extends LevelInterface {
     }
 
     // Handle "bonking", that is, hitting an obstacle while sliding.
-    _possibly_bonk(actor, direction) {
+    _handle_bonk(actor, direction) {
         // TODO this assumes the slide comes from the terrain, which is always the case atm
         let terrain = actor.cell.get_terrain();
         if (terrain.type.slide_mode === 'force') {
@@ -1204,9 +1204,8 @@ export class Level extends LevelInterface {
             //   issue is a natural side effect of that: cleats prevent bonking, and bonking is what
             //   causes the turnaround, so a ghost with cleats will charge into the wall forever.
             // - An actor that starts out on an ice corner will oscillate between the two open
-            //   directions, every frame, which suggests that the corner's direction-changing behavior
-            //   happens on_stand, but the ice sliding effect itself happens on arrive.
-            //   (TODO this part isn't done, but seems very unlikely to have gameplay impact)
+            //   directions, every frame, which suggests that an actor bonking on ice is treated
+            //   like it's stepping on the ice again.
 
             if (actor.has_item('cleats') || (actor.traits & ACTOR_TRAITS.weightless)) {
                 // Don't do anything special; we're still blocked
@@ -1224,9 +1223,6 @@ export class Level extends LevelInterface {
 
                 if (terrain.type.on_arrive) {
                     terrain.type.on_arrive(terrain, this, actor);
-                }
-                if (terrain.type.on_stand) {
-                    terrain.type.on_stand(terrain, this, actor, true);
                 }
 
                 // Immediately try moving again, since we're guaranteed to have changed direction
@@ -2412,16 +2408,15 @@ export class Level extends LevelInterface {
                 // It seems that CC2's recursive push prevention is a little more zealous than mine:
                 // a block that's just now pressing a clone machine button cannot be pushed by the
                 // output of that clone machine
-                // TODO just hoist this to the right place so you don't have to do it in multiple
-                // places?
+                // TODO make this an is_pushed prop that gets set normally (no need for try/finally)
+                // and gets cleared here, after this loop?
                 actor._being_pushed = true;
                 tile.type.on_arrive(tile, this, actor);
                 actor._being_pushed = false;
             }
 
-            // XXX this does seem to be correct by CC2 rules, but it's very weird -- this will
-            // usually happen anyway during the actor's idle phase.  it also requires random force
-            // floors to have a clumsy check that you aren't already about to slide
+            // CC2 also apparently stands on the tile immediately, which is a little weird, because
+            // this will also happen later in the tic during our idle phase anyway.
             // TODO maybe don't do this for lynx?  i don't really grok the implications
             if (tile.type.on_stand) {
                 tile.type.on_stand(tile, this, actor, true);
@@ -2437,7 +2432,7 @@ export class Level extends LevelInterface {
         if (actor.traits & ACTOR_TRAITS.weightless)
             return;
 
-        // Wired and unpowered green teleporters are exit-only
+        // LL extension: Wired and unpowered green teleporters are exit-only
         if (teleporter.type.name === 'teleport_green' && teleporter.is_wired && ! teleporter.is_active)
             return;
 
