@@ -195,6 +195,7 @@ Object.assign(Tile.prototype, {
     can_override_force_floor: false,
     is_blocked: false,
     is_pushing: false,
+    is_pushed: false,
     pending_push: null,
     destination_cell: null,
     // Weird edge cases
@@ -1266,6 +1267,7 @@ export class Level extends LevelInterface {
 
         this.set_tile_prop(actor, 'movement_cooldown', Math.max(0, actor.movement_cooldown - cooldown));
 
+        // We just finished a move, so do some bookkeeping
         if (actor.movement_cooldown <= 0) {
             if (actor.type.ttl) {
                 // This is an animation that just finished, so destroy it
@@ -1288,6 +1290,7 @@ export class Level extends LevelInterface {
                 this.step_on_cell(actor, actor.cell);
             }
             this.set_tile_prop(actor, 'current_slide_mode', null);
+            this.set_tile_prop(actor, 'is_pushed', false);
 
             // Note that we don't erase the movement bookkeeping until next decision phase, because
             // the renderer interpolates back in time and needs to know to draw us finishing the
@@ -1986,80 +1989,83 @@ export class Level extends LevelInterface {
         }
 
         for (let tile of pushable_tiles) {
-            if (tile._being_pushed)
+            // This flag detects recursive push attempts; it's set when an actor pushes a block
+            // (i.e. here) and cleared once the block stops moving, or right now if the push fails.
+            // One place this is visible: a block landing on a red button next to its clone machine
+            // cannot be pushed by the output of that clone machine, because the flag is still set.
+            if (tile.is_pushed)
                 return false;
+            if (push_mode === 'push') {
+                this.set_tile_prop(tile, 'is_pushed', true);
+            }
 
-            // This flag (and the try/finally to ensure it's immediately cleared) detects recursive
-            // push attempts, which can happen with a row of ice clogged by stuck sliding ice blocks
-            try {
-                tile._being_pushed = true;
+            if (this.compat.failed_push_changes_direction &&
+                push_mode !== null && tile.movement_cooldown === 0)
+            {
+                // Lynx: A pushed stationary block changes direction in any mode regardless of
+                // whether the push succeeds, most notably if it's in a trap
+                this.set_tile_prop(tile, 'direction', direction);
+            }
 
-                if (this.compat.failed_push_changes_direction &&
-                    push_mode !== null && tile.movement_cooldown === 0)
+            if (push_mode === 'bump' || push_mode === 'slap') {
+                if (tile.movement_cooldown > 0 ||
+                    ! this.check_movement(tile, tile.cell, direction, push_mode))
                 {
-                    // Lynx: A pushed stationary block changes direction in any mode regardless of
-                    // whether the push succeeds, most notably if it's in a trap
-                    this.set_tile_prop(tile, 'direction', direction);
+                    return false;
                 }
 
-                if (push_mode === 'bump' || push_mode === 'slap') {
-                    if (tile.movement_cooldown > 0)
-                        return false;
-
-                    if (! this.check_movement(tile, tile.cell, direction, push_mode))
-                        return false;
-
-                    if (push_mode === 'slap') {
-                        if (actor === this.player) {
-                            this.set_tile_prop(actor, 'is_pushing', true);
-                            this.sfx.play_once('push');
-                        }
-                        // FIXME we get here for monsters in lynx mode!  check this is actually
-                        // possible
-                        tile.decision = direction;
-                    }
-                }
-                else if (push_mode === 'push') {
+                if (push_mode === 'slap') {
                     if (actor === this.player) {
                         this.set_tile_prop(actor, 'is_pushing', true);
+                        this.sfx.play_once('push');
                     }
-
-                    // We can (and in CC2, must!) do a pending push for blocks that are in motion,
-                    // or that are currently sliding (which might include blocks jammed in place).
-                    // However, this ONLY works for blocks on sliding tiles -- a block moving onto a
-                    // teleporter can be pending-pushed, a block moving onto floor is just a wall.
-                    let must_pending_push = (tile.movement_cooldown || tile.current_slide_mode) &&
-                        tile.cell.get_terrain().type.slide_mode;
-
-                    if (this.compat.no_directly_pushing_sliding_blocks && must_pending_push) {
-                        // CC2: Can't directly push a sliding block, even one on a force floor
-                        // that's stuck on a wall (and thus not moving).  Such a push ALWAYS becomes
-                        // a pending push, so it won't happen until next tic, and we remain blocked
-                        this.set_tile_prop(tile, 'pending_push', direction);
-                        // If the block already had its decision phase this turn, override it
-                        tile.decision = direction;
-                        return false;
-                    }
-
-                    // Lexy/Lynx(?) behavior: try to push the block first, then resort to pending if
-                    // the push fails
-                    if (this.attempt_out_of_turn_step(tile, direction)) {
-                        if (actor === this.player) {
-                            this.sfx.play_once('push');
-                        }
-                    }
-                    else {
-                        if (! this.compat.no_directly_pushing_sliding_blocks && must_pending_push) {
-                            // If the push failed, remember this as the next move it'll make
-                            this.set_tile_prop(tile, 'pending_push', direction);
-                            tile.decision = direction;
-                        }
-                        return false;
-                    }
+                    // FIXME we get here for monsters in lynx mode!  check this is actually
+                    // possible
+                    tile.decision = direction;
                 }
             }
-            finally {
-                delete tile._being_pushed;
+            else if (push_mode === 'push') {
+                if (actor === this.player) {
+                    this.set_tile_prop(actor, 'is_pushing', true);
+                }
+
+                // We can (and in CC2, must!) do a pending push for blocks that are in motion,
+                // or that are currently sliding (which might include blocks jammed in place).
+                // However, this ONLY works for blocks on sliding tiles -- a block moving onto a
+                // teleporter can be pending-pushed, a block moving onto floor is just a wall.
+                let must_pending_push = (tile.movement_cooldown || tile.current_slide_mode) &&
+                    tile.cell.get_terrain().type.slide_mode;
+
+                if (this.compat.no_directly_pushing_sliding_blocks && must_pending_push) {
+                    // CC2: Can't directly push a sliding block, even one on a force floor
+                    // that's stuck on a wall (and thus not moving).  Such a push ALWAYS becomes
+                    // a pending push, so it won't happen until next tic, and we remain blocked
+                    // XXX omg...  is pending_push actually just is_pushed + decision
+                    this.set_tile_prop(tile, 'pending_push', direction);
+                    // If the block already had its decision phase this turn, override it
+                    tile.decision = direction;
+
+                    this.set_tile_prop(tile, 'is_pushed', false);
+                    return false;
+                }
+                // Lexy/Lynx(?) behavior: try to push the block first, then resort to pending if
+                // the push fails
+                else if (this.attempt_out_of_turn_step(tile, direction)) {
+                    if (actor === this.player) {
+                        this.sfx.play_once('push');
+                    }
+                }
+                else {
+                    if (! this.compat.no_directly_pushing_sliding_blocks && must_pending_push) {
+                        // If the push failed, remember this as the next move it'll make
+                        this.set_tile_prop(tile, 'pending_push', direction);
+                        tile.decision = direction;
+                    }
+
+                    // FIXME i feel like these cases can be simplified somewhat though.
+                    this.set_tile_prop(tile, 'is_pushed', false);
+                    return false;
+                }
             }
         }
 
@@ -2075,7 +2081,7 @@ export class Level extends LevelInterface {
         // See CC2 #163 BLOX replay; without this, ice blocks spring mine around 61.9s.
         // *Also*, this prevents yellow tanks from being bestowed items by pushing blocks, which is
         // a real mechanic people design around, so skip the check for items specifically here.
-        if ((! this.compat.emulate_spring_mining || actor._being_pushed) &&
+        if ((! this.compat.emulate_spring_mining || actor.is_pushed) &&
             push_mode === 'push' && cell.some(tile =>
                 tile && tile.type.layer !== LAYERS.item && tile.blocks(actor, direction, this)))
         {
@@ -2405,17 +2411,10 @@ export class Level extends LevelInterface {
                     continue;
                 }
             }
-            else if (tile.type.on_arrive) {
-                // It seems that CC2's recursive push prevention is a little more zealous than mine:
-                // a block that's just now pressing a clone machine button cannot be pushed by the
-                // output of that clone machine
-                // TODO make this an is_pushed prop that gets set normally (no need for try/finally)
-                // and gets cleared here, after this loop?
-                actor._being_pushed = true;
-                tile.type.on_arrive(tile, this, actor);
-                actor._being_pushed = false;
-            }
 
+            if (tile.type.on_arrive) {
+                tile.type.on_arrive(tile, this, actor);
+            }
             // CC2 also apparently stands on the tile immediately, which is a little weird, because
             // this will also happen later in the tic during our idle phase anyway.
             // TODO maybe don't do this for lynx?  i don't really grok the implications
