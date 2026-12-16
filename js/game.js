@@ -1029,6 +1029,10 @@ export class Level extends LevelInterface {
             // Make decisions
             if (actor === this.player) {
                 this.make_player_decision(actor, this.p1_input, forced_only);
+
+                if (actor.decision === null && ! forced_only) {
+                    actor.last_blocked_direction = null;
+                }
             }
             else {
                 this.make_actor_decision(actor, forced_only);
@@ -1114,13 +1118,13 @@ export class Level extends LevelInterface {
 
     // Have an actor attempt to move
     do_actor_movement(actor) {
-        // Check this again, since an earlier pass may have caused us to start moving
+        // Need to check cooldown again, since an earlier pass may have caused us to start moving
         if (actor.movement_cooldown > 0)
             return;
 
         let direction = actor.decision;
         if (! direction)
-            return true;
+            return;
 
         // Actor is allowed to move, so do so
         let success = this.attempt_step(actor, direction);
@@ -1145,10 +1149,9 @@ export class Level extends LevelInterface {
                 }
             }
         }
-
-        return success;
     }
 
+    // Handle "bonking", that is, hitting an obstacle while sliding.
     _possibly_bonk(actor, direction) {
         // TODO this assumes the slide comes from the terrain, which is always the case atm
         let terrain = actor.cell.get_terrain();
@@ -1667,7 +1670,6 @@ export class Level extends LevelInterface {
             // At this point, we have exactly 1 or 2 directions, and deciding between them requires
             // checking which ones are blocked.  Note that we do this even if only one direction is
             // requested, meaning that we get to push blocks before anything else has moved!
-
             let push_mode = this.compat.no_early_push ? 'slap' : 'push';
             let open;
             if (dir2 === null) {
@@ -1727,10 +1729,6 @@ export class Level extends LevelInterface {
                 // Otherwise this is 100% a conscious move, so we lose override
                 this.set_tile_prop(actor, 'can_override_force_floor', false);
             }
-        }
-
-        if (actor.decision === null && ! forced_only) {
-            actor.last_blocked_direction = null;
         }
     }
 
