@@ -1756,14 +1756,21 @@ export class Level extends LevelInterface {
             actor.decision = actor.direction;
             return;
         }
+
         // Dynamite gets an update every frame, but only when it's capable of making a decision
         if (actor.type.on_frame) {
             actor.type.on_frame(actor, this);
-            if (! this.compat.emulate_60fps) {
+        }
+        // It might have exploded, so, be careful here...
+        if (! this.compat.emulate_60fps) {
+            if (actor.type.on_frame) {
                 actor.type.on_frame(actor, this);
+            }
+            if (actor.type.on_frame) {
                 actor.type.on_frame(actor, this);
             }
         }
+
         if (forced_only)
             return;
         // Trapped actors don't even attempt to turn
