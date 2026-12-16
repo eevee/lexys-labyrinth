@@ -1320,6 +1320,11 @@ class Player extends PrimaryView {
             checkbox.checked = false;  // override browser memory
             checkbox.addEventListener('click', onclick);
         };
+        wire_checkbox('clairvoyant', ev => {
+            this.debug.clairvoyant = ev.target.checked;
+            this.update_ui();  // this is what checks our perception
+            this._redraw();
+        });
         wire_checkbox('show_actor_bboxes', ev => {
             this.renderer.show_actor_bboxes = ev.target.checked;
             this._redraw();
@@ -2201,6 +2206,10 @@ class Player extends PrimaryView {
             if (this.debug.replay) {
                 this.debug.replay_progress_el.setAttribute('value', t);
                 this.debug.replay_percent_el.textContent = `${Math.floor((t + 1) / this.debug.replay.duration * 100)}%`;
+            }
+
+            if (this.debug.clairvoyant) {
+                this.renderer.perception = 'xray';
             }
         }
     }
