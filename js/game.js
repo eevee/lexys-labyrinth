@@ -1753,6 +1753,16 @@ export class Level extends LevelInterface {
             return;
         }
 
+        // Trapped actors don't even attempt to turn
+        if (terrain.type.traps && terrain.type.traps(terrain, this, actor) &&
+            // CC1: Blue tanks do still turn around, so let them go through their decision process
+            // and then just fail to move later
+            ! (this.compat.blue_tanks_reverse_in_traps &&
+                actor.type.name === 'tank_blue' && actor.pending_reverse))
+        {
+            return;
+        }
+
         // Dynamite gets an update every frame, but only when it's capable of making a decision
         if (actor.type.on_frame) {
             actor.type.on_frame(actor, this);
@@ -1769,15 +1779,6 @@ export class Level extends LevelInterface {
 
         if (forced_only)
             return;
-        // Trapped actors don't even attempt to turn
-        if (terrain.type.traps && terrain.type.traps(terrain, this, actor) &&
-            // CC1: Blue tanks do still turn around, so let them go through their decision process
-            // and then just fail to move later
-            ! (this.compat.blue_tanks_reverse_in_traps &&
-                actor.type.name === 'tank_blue' && actor.pending_reverse))
-        {
-            return;
-        }
 
         let direction_preference;
         if (actor.type.decide_movement) {
