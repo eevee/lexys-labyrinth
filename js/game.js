@@ -1745,7 +1745,6 @@ export class Level extends LevelInterface {
             return;
         }
 
-        let direction_preference;
         let terrain = actor.cell.get_terrain();
         if (actor.pending_slide_mode) {
             // Actors can't make voluntary moves while sliding; they just, ah, slide.
@@ -1753,11 +1752,19 @@ export class Level extends LevelInterface {
             this.set_tile_prop(actor, 'current_slide_mode', actor.pending_slide_mode);
             return;
         }
-        else if (actor.type.name === 'ghost' && terrain.type.slide_mode === 'ice') {
+        if (actor.type.name === 'ghost' && terrain.type.slide_mode === 'ice') {
             // TODO weird cc2 quirk/bug: ghosts bonk on ice even though they don't slide on it
             // FIXME and if they have cleats, they get stuck instead (?!)
             actor.decision = actor.direction;
             return;
+        }
+        // Dynamite gets an update every frame, but only when it's capable of making a decision
+        if (actor.type.on_frame) {
+            actor.type.on_frame(actor, this);
+            if (! this.compat.emulate_60fps) {
+                actor.type.on_frame(actor, this);
+                actor.type.on_frame(actor, this);
+            }
         }
         if (forced_only)
             return;
@@ -1770,6 +1777,8 @@ export class Level extends LevelInterface {
         {
             return;
         }
+
+        let direction_preference;
         if (actor.type.decide_movement) {
             direction_preference = actor.type.decide_movement(actor, this);
         }

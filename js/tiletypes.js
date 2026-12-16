@@ -3222,9 +3222,8 @@ const TILE_TYPES = {
             if (other.toolbelt) {
                 level.set_tile_prop(me, 'toolbelt', [...other.toolbelt]);
             }
-            // XXX wiki just says about 4.3 seconds; more likely this is exactly 255 frames (and
-            // there haven't been any compat problems so far...)
-            level.set_tile_prop(me, 'timer', 85);
+            // This is shockingly precise; CC2LP1-Voting #708 EARS desyncs otherwise!
+            level.set_tile_prop(me, 'timer', 256);
             level.transmute_tile(me, 'dynamite_lit');
             // Populate some expected actor properties
             level.set_tile_prop(me, 'direction', other.direction);
@@ -3241,18 +3240,27 @@ const TILE_TYPES = {
         item_pickup_priority: PICKUP_PRIORITIES.always,
         movement_speed: 4,
         // FIXME especially for buttons, destroyed actors should on_depart -- even cc2 appears to do this!
-        decide_movement(me, level) {
+        on_frame(me, level) {
             level.set_tile_prop(me, 'timer', me.timer - 1);
-            if (me.timer > 0)
-                return null;
+            if (me.timer > 2 || me.timer < 0)
+                return;
+
+            // The explosion radiates outwards by taxicab distance, except that the bomb itself
+            // detonates on the last frame.  Note that this also naturally excludes the corners,
+            // which are taxicab distance 4.
+            let distance_checks = [
+                me.timer === 0,
+                me.timer === 2,
+                me.timer === 1,
+                me.timer === 0,
+            ];
 
             // Kaboom!  Blow up a 5x5 square
             level.sfx.play_once('bomb', me.cell);
             let x = me.cell.x, y = me.cell.y;
             for (let dx = -2; dx <= 2; dx++) {
                 for (let dy = -2; dy <= 2; dy++) {
-                    // Exclude the far corners
-                    if (Math.abs(dx) + Math.abs(dy) >= 4)
+                    if (! distance_checks[Math.abs(dx) + Math.abs(dy)])
                         continue;
 
                     let cell = level.cell(x + dx, y + dy);
@@ -3339,12 +3347,10 @@ const TILE_TYPES = {
                     }
                 }
             }
-
-            return null;
         },
         visual_state(me) {
             // 0 1 2 3 4
-            return Math.min(4, Math.max(0, Math.floor((me.timer ?? 0) / TICS_PER_SECOND)));
+            return Math.min(4, Math.max(0, Math.floor((me.timer ?? 0) / TICS_PER_SECOND / 3)));
         },
     },
     bowling_ball: {
