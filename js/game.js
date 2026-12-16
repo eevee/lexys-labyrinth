@@ -2495,10 +2495,12 @@ export class Level extends LevelInterface {
                 }
             }
 
-            // Note that this uses 'bump' even for players; it would be very bad if we could
-            // initiate movement in this pass (in Lexy rules, anyway), because we might try to push
-            // something that's still waiting to teleport itself!
-            if (this.check_movement(actor, dest.cell, direction, 'bump')) {
+            // Players push while trying to teleport; everyone else bumps
+            let push_mode = 'bump';
+            if (actor.type.is_real_player) {
+                push_mode = 'push';
+            }
+            if (this.check_movement(actor, dest.cell, direction, push_mode)) {
                 success = true;
                 break;
             }
