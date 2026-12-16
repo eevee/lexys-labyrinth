@@ -386,7 +386,10 @@ async function test_pack(testdef) {
             num_dot_lines += 1;
         }
 
-        let type = (level_filter && ! level_filter.has(i + 1)) ? 'skipped' : 'pending';
+        let type = 'pending';
+        if (level_filter && ! (level_filter.include.get(i + 1) ?? level_filter.default_include)) {
+            type = 'skipped';
+        }
         if (type !== previous_type) {
             stdout.write(RESULT_TYPES[type].color);
         }
@@ -486,7 +489,7 @@ may be run with different compat modes.
                   lexy (default), steam, steam-strict, lynx, ms
   -r            path to a file containing replays; for CCL/DAT packs, which
                   don't support built-in replays, this must be a TWS file
-  -l            level range to play back; either 'all' or a string like '1-4,10'
+  -l            level range to play back; either 'all' or a string like '1-4,!3,10'
   -f            force the next argument to be interpreted as a file path, if for
                   some perverse reason you have a level file named '-c'
   -h, --help    ignore other arguments and show this message
@@ -494,28 +497,49 @@ may be run with different compat modes.
 Supports the same filetypes as Lexy's Labyrinth: DAT/CCL, C2M, or a directory
 containing a C2G.
 `;
+// Comma-separated string of level ranges, either a single number N or a range N-M (inclusive).
+// A range may be prefixed with a !, in which case it's inverted, and those levels are skipped.
+// When a normal range and an inverted range conflict, the latter takes precedence, so you can do
+// something like "!10-20,13" to skip levels 10 through 20 but leave level 13 in.
+// To make that work, if the first level range starts with a !, it implies that all the levels are
+// expected to be included.
 class ArgParseError extends Error {}
 function parse_level_range(string) {
     if (string === 'all') {
         return null;
     }
 
-    let res = new Set;
+    // At this point we don't know how many levels there are, so construct a three-way Map of true
+    // (included), false (excluded), and nothing (use default).
+    let include = new Map;
+    let default_include = true;
+    string = string.replace(/\s+/g, '');
     let parts = string.split(/,/);
+    let first = true;
     for (let part of parts) {
-        let endpoints = part.match(/^(\d+)(?:-(\d+))?$/);
+        let endpoints = part.match(/^([!]?)(\d+)(?:-(\d+))?$/);
         if (endpoints === null)
             throw new ArgParseError(`Bad syntax in level range: ${part}`);
-        let a = parseInt(endpoints[1], 10);
-        let b = endpoints[2] === undefined ? a : parseInt(endpoints[2], 10);
+        let invert = endpoints[1] === "!";
+        if (first) {
+            first = false;
+            // If we start with a ! (or the range is empty), include all levels.
+            // If we start with a positive range, exclude all levels.
+            default_include = invert;
+        }
+
+        let a = parseInt(endpoints[2], 10);
+        let b = endpoints[3] === undefined ? a : parseInt(endpoints[3], 10);
         if (a > b)
             throw new ArgParseError(`Backwards span in level range: ${part}`);
         for (let n = a; n <= b; n++) {
-            res.add(n);
+            // Apply ranges in order they're given, so you can override part of a ! if
+            // you want to.
+            include.set(n, ! invert);
         }
     }
 
-    return res;
+    return { include, default_include };
 }
 function parse_args() {
     // Parse arguments
