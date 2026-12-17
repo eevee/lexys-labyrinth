@@ -1942,6 +1942,7 @@ export class Level extends LevelInterface {
                 // TODO this doesn't quite fix Bumper Cars
                 // TODO this is jank-ass behavior.  compat flag?  but it's necessary for some types
                 // of bestowal.  urrgh
+                // TODO is there a simpler way to do this...?
                 deferred_blocked = ! actor.current_slide_mode;
                 continue;
             }
@@ -1961,6 +1962,9 @@ export class Level extends LevelInterface {
                 (actor.type.name === 'teeth' || actor.type.name === 'teeth_timid' || actor.type.name === 'tank_blue')
             )) {
                 // Collect pushables for later, so we don't inadvertently push through a wall
+                // TODO can THIS be simpler too?  there can only be one pushable tile lol.  and the
+                // actor is either last, or right before item, which might simplify the thing above
+                // something about the order we check or what
                 pushable_tiles.push(tile);
                 allow_item_mining = true;
             }
@@ -2014,7 +2018,7 @@ export class Level extends LevelInterface {
                 // which will take effect during their next decision phase.
                 // But not if they were themselves pushed by another block, for some reason.
                 let may_pending_push = (
-                    (tile.movement_cooldown || tile.current_slide_mode) &&
+                    (tile.movement_cooldown || tile.current_slide_mode || tile.pending_slide_mode) &&
                     tile.cell.get_terrain().type.slide_mode &&
                     tile.is_pushed !== 'block'
                 );
