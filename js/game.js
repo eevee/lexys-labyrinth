@@ -1994,15 +1994,13 @@ export class Level extends LevelInterface {
                     return false;
                 }
 
-                if (push_mode === 'slap') {
-                    if (actor === this.player) {
-                        this.set_tile_prop(actor, 'is_pushing', true);
-                        this.sfx.play_once('push');
-                    }
-                    // FIXME we get here for monsters in lynx mode!  check this is actually
-                    // possible
-                    tile.decision = direction;
+                if (actor === this.player) {
+                    this.set_tile_prop(actor, 'is_pushing', true);
+                    this.sfx.play_once('push');
                 }
+                // FIXME we get here for monsters in lynx mode!  check this is actually
+                // possible
+                tile.decision = direction;
             }
             else if (push_mode === 'push') {
                 if (actor === this.player) {
