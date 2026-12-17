@@ -3586,8 +3586,15 @@ const TILE_TYPES = {
             key_green: true,
         },
         decide_movement(me, level) {
-            if (level.player.type.name === 'player' && level.player.doppelganger_move) {
-                return [level.player.doppelganger_move];
+            if (level.player.type.name === 'player') {
+                // If Lexy's moving or blocked, copy her direction.  Otherwise, copy her decision
+                // (which will be null if she's not doing anything).
+                if (level.player.movement_cooldown > 0 || level.player.is_blocked) {
+                    return [level.player.direction];
+                }
+                else {
+                    return [level.player.decision];
+                }
             }
             return null;
         },
@@ -3611,8 +3618,13 @@ const TILE_TYPES = {
             key_yellow: true,
         },
         decide_movement(me, level) {
-            if (level.player.type.name === 'player2' && level.player.doppelganger_move) {
-                return [level.player.doppelganger_move];
+            if (level.player.type.name === 'player2') {
+                if (level.player.movement_cooldown > 0 || level.player.is_blocked) {
+                    return [level.player.direction];
+                }
+                else {
+                    return [level.player.decision];
+                }
             }
             return null;
         },

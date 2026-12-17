@@ -204,7 +204,7 @@ Object.assign(Tile.prototype, {
     // that direction during their next decision phase.  This stores that direction.
     pending_push: null,
     // Rendering stuff
-    is_blocked: false,
+    is_blocked: false,  // this one has gameplay implications for doppelgängers actually
     is_pushing: false,
     destination_cell: null,
     // Weird edge cases
@@ -1158,10 +1158,6 @@ export class Level extends LevelInterface {
                 }
             }
         }
-        // Reset the saved player move, in case it was changed by e.g. railroads
-        if (actor === this.player) {
-            this.set_tile_prop(actor, 'doppelganger_move', actor.direction);
-        }
     }
 
     // Handle "bonking", that is, hitting an obstacle while sliding.
@@ -1295,8 +1291,6 @@ export class Level extends LevelInterface {
             if (actor === this.player) {
                 // Play step sound when the player completes a move
                 this._play_footstep(actor);
-                // And erase any remembered move, until we make a new one
-                this.set_tile_prop(actor, 'doppelganger_move', null);
             }
 
             if (! this.compat.actors_move_instantly) {
@@ -1443,7 +1437,6 @@ export class Level extends LevelInterface {
 
             if (actor.type.is_real_player) {
                 if (this.player !== actor) {
-                    this.set_tile_prop(actor, 'doppelganger_move', null);
                     this.player = actor;
                 }
 
@@ -1602,16 +1595,12 @@ export class Level extends LevelInterface {
         // Only reset the player's is_pushing between movement, so it lasts for the whole push
         // (This is also why inactive players stay frozen pushing, which I like)
         this.set_tile_prop(actor, 'is_pushing', false);
-        // This effect only lasts one tic, after which we can move again
-        if (! forced_only) {
-            this.set_tile_prop(actor, 'is_blocked', false);
-        }
-
-        // TODO player in a cloner can't move (but player in a trap can still turn)
 
         let try_direction = (direction, push_mode) => {
             return !! this.check_movement(actor, actor.cell, direction, push_mode);
         };
+
+        // TODO player in a cloner can't move (but player in a trap can still turn)
 
         // The player is unusual in several ways.
         // - Only the current player can override a force floor (and only if their last move was an
@@ -1665,8 +1654,8 @@ export class Level extends LevelInterface {
         if (actor.pending_slide_mode && ! (may_move && dir1)) {
             // This is a forced move and we're not overriding it, so we're done
             actor.decision = actor.direction;
-            this.set_tile_prop(actor, 'doppelganger_move', actor.decision);
             this.set_tile_prop(actor, 'current_slide_mode', actor.pending_slide_mode);
+            this.set_tile_prop(actor, 'is_blocked', false);
 
             // Any kind of "soft" slide enables us to override a future force floor, which is all
             // slides except ice and green/yellow teleporters
@@ -1675,11 +1664,11 @@ export class Level extends LevelInterface {
             }
         }
         else if (forced_only) {
-            // Not allowed to move, so do nothing, and leave our remembered move untouched
+            // Not allowed to move, so do nothing
         }
         else if (dir1 === null) {
-            // Not attempting to move, so do nothing, but remember it
-            this.set_tile_prop(actor, 'doppelganger_move', null);
+            // Not attempting to move, so do nothing, but do become unblocked
+            this.set_tile_prop(actor, 'is_blocked', false);
         }
         else {
             // At this point, we have exactly 1 or 2 directions, and deciding between them requires
@@ -1724,13 +1713,21 @@ export class Level extends LevelInterface {
                 }
             }
 
-            // Doppelgangers copy our /attempted/ move, including a failed override
-            this.set_tile_prop(actor, 'doppelganger_move', actor.decision);
+            // Important timing for doppelgängers, who copy our direction when we're blocked: if we
+            // think we can move, we're no longer blocked, and if not, change our direction
+            // immediately rather than waiting for the movement phase.
+            if (open) {
+                this.set_tile_prop(actor, 'is_blocked', false);
+            }
+            else {
+                this.set_tile_prop(actor, 'direction', actor.decision);
+            }
 
             if (actor.pending_slide_mode === 'force' && ! open &&
                 ! this.compat.bonking_isnt_instant)
             {
                 // Bonking at decision time grants us override, just like a normal bonk
+                // FIXME is this too late for salmon run?
                 this.set_tile_prop(actor, 'can_override_force_floor', true);
 
                 if (! this.compat.emulate_salmon_run) {
