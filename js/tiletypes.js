@@ -3587,6 +3587,21 @@ const TILE_TYPES = {
         },
         decide_movement(me, level) {
             if (level.player.type.name === 'player') {
+                // Hack for a bug in Lexy mode in CC2LP1 #137 Meeting in the Aisle:
+                // Doppel-Cerise is trapped by sockets.  Cerise moves first, stepping onto the final
+                // heart.  In Steam, she completes that movement off-tic, then starts the next tic
+                // by deciding to do nothing, so the doppelgänger doesn't move.
+                // In Lexy mode, she completes that movement on a whole tic, the doppelgänger has
+                // already copied her movement as its decision, and by the time it tries to move,
+                // the hearts are all gone so the sockets open.  And the level's cooked.
+                // To fix this, at 20 FPS, do NOT treat a player with only a tic of cooldown
+                // remaining as though she's in motion.
+                if (! level.compat.emulate_60fps &&
+                    level.player.movement_cooldown <= 3 && ! level.player.is_blocked)
+                {
+                    return [level.player.decision];
+                }
+
                 // If Lexy's moving or blocked, copy her direction.  Otherwise, copy her decision
                 // (which will be null if she's not doing anything).
                 if (level.player.movement_cooldown > 0 || level.player.is_blocked) {
@@ -3618,7 +3633,14 @@ const TILE_TYPES = {
             key_yellow: true,
         },
         decide_movement(me, level) {
+            // Exactly the same as above
             if (level.player.type.name === 'player2') {
+                if (! level.compat.emulate_60fps &&
+                    level.player.movement_cooldown <= 3 && ! level.player.is_blocked)
+                {
+                    return [level.player.decision];
+                }
+
                 if (level.player.movement_cooldown > 0 || level.player.is_blocked) {
                     return [level.player.direction];
                 }
