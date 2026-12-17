@@ -591,9 +591,6 @@ export class Level extends LevelInterface {
             }
         }
         // TODO complain if no player
-        // Used for doppelgängers
-        this.player1_move = null;
-        this.player2_move = null;
 
         // Connect buttons and teleporters
         for (let connectable of connectables) {
@@ -967,7 +964,7 @@ export class Level extends LevelInterface {
                     '_rng1', '_rng2', '_blob_modifier', '_tw_rng', 'force_floor_direction',
                     'tic_counter', 'frame_offset', 'time_remaining', 'timer_paused',
                     'chips_remaining', 'bonus_points', 'state', 'fail_reason', 'ankh_tile',
-                    'player1_move', 'player2_move', 'remaining_players', 'player',
+                    'remaining_players', 'player',
             ]) {
                 this.pending_undo.level_props[key] = this[key];
             }
@@ -1014,9 +1011,11 @@ export class Level extends LevelInterface {
                 // frame when initiating a move isn't allowed.  Without this, CC2LP1 #137 Meeting in
                 // the Aisle is impossible: the doppelgänger dies when grabbing the last heart.
                 // (If the player is off-frame then that may not be true, but, close enough?)
+                // XXX check if this is still necessary after i fix the last couple doppel bugs
+                // XXX at the very least explain this better.  feels weird to need this honestly
                 if (! this.compat.emulate_60fps && actor === this.player && actor.movement_cooldown <= 3)
                 {
-                    this.remember_player_move(null);
+                    this.set_tile_prop(actor, 'doppelganger_move', null);
                 }
 
                 continue;
@@ -1159,6 +1158,10 @@ export class Level extends LevelInterface {
                 }
             }
         }
+        // Reset the saved player move, in case it was changed by e.g. railroads
+        if (actor === this.player) {
+            this.set_tile_prop(actor, 'doppelganger_move', actor.direction);
+        }
     }
 
     // Handle "bonking", that is, hitting an obstacle while sliding.
@@ -1277,6 +1280,7 @@ export class Level extends LevelInterface {
         this.set_tile_prop(actor, 'movement_cooldown', Math.max(0, actor.movement_cooldown - cooldown));
 
         // We just finished a move, so do some bookkeeping
+        // XXX could just early return here
         if (actor.movement_cooldown <= 0) {
             if (actor.type.ttl) {
                 // This is an animation that just finished, so destroy it
@@ -1292,7 +1296,7 @@ export class Level extends LevelInterface {
                 // Play step sound when the player completes a move
                 this._play_footstep(actor);
                 // And erase any remembered move, until we make a new one
-                this.remember_player_move(null);
+                this.set_tile_prop(actor, 'doppelganger_move', null);
             }
 
             if (! this.compat.actors_move_instantly) {
@@ -1418,9 +1422,6 @@ export class Level extends LevelInterface {
         // will swap us endlessly)
         // FIXME this doesn't even quite work, it just swaps less aggressively?  wtf
         this.p1_released = 0xff & ~INPUT_BITS.swap;
-        // Clear remembered moves
-        this.player1_move = null;
-        this.player2_move = null;
 
         // Iterate backwards over the actor list looking for a viable next player to control
         let i0 = this.actors.indexOf(this.player);
@@ -1441,7 +1442,13 @@ export class Level extends LevelInterface {
                 continue;
 
             if (actor.type.is_real_player) {
-                this.player = actor;
+                if (this.player !== actor) {
+                    this.set_tile_prop(actor, 'doppelganger_move', null);
+                    this.player = actor;
+                }
+
+                // Lynx: The player always moves last, which I am interpreting to mean applies
+                // even when doing a CC2 player switch
                 if (this.compat.player_moves_last && i !== 0) {
                     [this.actors[0], this.actors[i]] = [this.actors[i], this.actors[0]];
                 }
@@ -1658,7 +1665,7 @@ export class Level extends LevelInterface {
         if (actor.pending_slide_mode && ! (may_move && dir1)) {
             // This is a forced move and we're not overriding it, so we're done
             actor.decision = actor.direction;
-            this.remember_player_move(actor.decision);
+            this.set_tile_prop(actor, 'doppelganger_move', actor.decision);
             this.set_tile_prop(actor, 'current_slide_mode', actor.pending_slide_mode);
 
             // Any kind of "soft" slide enables us to override a future force floor, which is all
@@ -1668,11 +1675,11 @@ export class Level extends LevelInterface {
             }
         }
         else if (forced_only) {
-            // Not allowed to move, so do nothing
+            // Not allowed to move, so do nothing, and leave our remembered move untouched
         }
         else if (dir1 === null) {
             // Not attempting to move, so do nothing, but remember it
-            this.remember_player_move(null);
+            this.set_tile_prop(actor, 'doppelganger_move', null);
         }
         else {
             // At this point, we have exactly 1 or 2 directions, and deciding between them requires
@@ -1718,7 +1725,7 @@ export class Level extends LevelInterface {
             }
 
             // Doppelgangers copy our /attempted/ move, including a failed override
-            this.remember_player_move(actor.decision);
+            this.set_tile_prop(actor, 'doppelganger_move', actor.decision);
 
             if (actor.pending_slide_mode === 'force' && ! open &&
                 ! this.compat.bonking_isnt_instant)
@@ -2569,17 +2576,6 @@ export class Level extends LevelInterface {
 
             // Erase this to prevent tail-biting through a teleport
             this.set_tile_prop(actor, 'previous_cell', null);
-        }
-    }
-
-    remember_player_move(direction) {
-        if (this.player.type.name === 'player') {
-            this.player1_move = direction;
-            this.player2_move = null;
-        }
-        else {
-            this.player1_move = null;
-            this.player2_move = direction;
         }
     }
 

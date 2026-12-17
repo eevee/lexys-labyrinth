@@ -3586,7 +3586,10 @@ const TILE_TYPES = {
             key_green: true,
         },
         decide_movement(me, level) {
-            return level.player1_move ? [level.player1_move] : null;
+            if (level.player.type.name === 'player' && level.player.doppelganger_move) {
+                return [level.player.doppelganger_move];
+            }
+            return null;
         },
         //visual_state: doppelganger_visual_state,
     },
@@ -3608,7 +3611,10 @@ const TILE_TYPES = {
             key_yellow: true,
         },
         decide_movement(me, level) {
-            return level.player2_move ? [level.player2_move] : null;
+            if (level.player.type.name === 'player2' && level.player.doppelganger_move) {
+                return [level.player.doppelganger_move];
+            }
+            return null;
         },
         //visual_state: doppelganger_visual_state,
     },
