@@ -971,7 +971,7 @@ const TILE_TYPES = {
         on_arrive(me, level, other) {
             if (other.traits & ACTOR_TRAITS.weightless)
                 return;
-            level.schedule_actor_slide(other, me.type.slide_mode, DIRECTIONS[other.direction].right);
+            level.schedule_actor_slide(other, me.type.slide_mode, DIRECTIONS[other.direction].left);
             if (other.type.on_rotate) {
                 other.type.on_rotate(other, level, 'left');
             }
