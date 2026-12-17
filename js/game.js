@@ -1704,7 +1704,7 @@ export class Level extends LevelInterface {
                 this.set_tile_prop(actor, 'is_blocked', false);
             }
             else {
-                this.set_tile_prop(actor, 'direction', actor.decision);
+                this.set_actor_direction(actor, actor.decision);
             }
 
             if (actor.pending_slide_mode === 'force' && ! open &&
@@ -1984,7 +1984,7 @@ export class Level extends LevelInterface {
             {
                 // Lynx: A pushed stationary block changes direction in any mode regardless of
                 // whether the push succeeds, most notably if it's in a trap
-                this.set_tile_prop(tile, 'direction', direction);
+                this.set_actor_direction(tile, direction);
             }
 
             if (push_mode === 'slap') {
@@ -2120,7 +2120,7 @@ export class Level extends LevelInterface {
     // XXX set_direction feels rather jank but it's awkward to express otherwise
     check_movement(actor, orig_cell, direction, push_mode, set_direction) {
         if (set_direction) {
-            this.set_tile_prop(actor, 'direction', direction);
+            this.set_actor_direction(actor, direction);
         }
 
         // Lynx: Nothing can move backwards on force floors, and it functions like blocking, but
@@ -2134,7 +2134,7 @@ export class Level extends LevelInterface {
         let original_direction = direction;
         direction = this.can_actor_leave_cell(actor, orig_cell, direction, push_mode);
         if (set_direction && direction) {
-            this.set_tile_prop(actor, 'direction', direction);
+            this.set_actor_direction(actor, direction);
 
             // Some tiles (ahem, frame blocks) rotate when their attempted direction is redirected,
             // even if the movement ultimately fails, so it can only happen here
