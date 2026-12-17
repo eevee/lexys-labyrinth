@@ -1703,6 +1703,9 @@ export class Level extends LevelInterface {
             if (open) {
                 this.set_tile_prop(actor, 'is_blocked', false);
             }
+            else if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
+                // Lynx: Players in traps can't even turn, actually, even if they're open
+            }
             else {
                 this.set_actor_direction(actor, actor.decision);
             }
