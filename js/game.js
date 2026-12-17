@@ -1852,10 +1852,9 @@ export class Level extends LevelInterface {
     // Check if this actor can move this direction into this cell.  Returns true on success.  May
     // have side effects, depending on the value of push_mode:
     // - null: Default.  Do not impact game state.  Treat pushable objects as blocking.
-    // - 'bump': Fire bump triggers.  Don't move pushable objects, but do check whether they /could/
-    //   be pushed, recursively if necessary.  Only used for teleporting.
-    // - 'slap': Like 'bump', but also sets the 'decision' of pushable objects.  Only used with the
-    //   no_early_push Lynx compat flag.
+    // - 'slap': Fire bump triggers.  Don't move pushable objects, but do check whether they /could/
+    //   be pushed, recursively if necessary, and set their 'decision'.
+    //   Only used with the no_early_push Lynx compat flag.
     // - 'push': Fire bump triggers.  Attempt to move pushable objects out of the way immediately.
     // FIXME there are way too many weird-ass extraneous bits here for what's gotta be hot code
     can_actor_enter_cell(actor, cell, direction, push_mode = null) {
@@ -1988,7 +1987,7 @@ export class Level extends LevelInterface {
                 this.set_tile_prop(tile, 'direction', direction);
             }
 
-            if (push_mode === 'bump' || push_mode === 'slap') {
+            if (push_mode === 'slap') {
                 if (tile.is_pushed || tile.movement_cooldown > 0 ||
                     ! this.check_movement(tile, tile.cell, direction, push_mode))
                 {
