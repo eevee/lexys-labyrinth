@@ -1831,18 +1831,11 @@ export class Level extends LevelInterface {
         let terrain = cell[LAYERS.terrain];
         let thin_walls = cell[LAYERS.thin_wall];
 
-        let blocked = (blocker) => {
-            if (push_mode === 'push' && actor.type.on_blocked) {
-                actor.type.on_blocked(actor, this, direction, blocker);
-            }
-            return null;
-        };
-
         if (thin_walls && thin_walls.type.blocks_leaving && thin_walls.type.blocks_leaving(thin_walls, this, actor, direction)) {
-            return blocked(thin_walls);
+            return null;
         }
         if (terrain.type.traps && terrain.type.traps(terrain, this, actor)) {
-            return blocked(terrain);
+            return null;
         }
         // This is where railroad redirection happens.  push_mode check is very important since the
         // redirection also calls us again
@@ -1850,7 +1843,7 @@ export class Level extends LevelInterface {
             direction = terrain.type.redirect_exit(terrain, this, actor, direction);
         }
         if (terrain.type.blocks_leaving && terrain.type.blocks_leaving(terrain, this, actor, direction)) {
-            return blocked(terrain);
+            return null;
         }
 
         return direction;
@@ -1972,7 +1965,8 @@ export class Level extends LevelInterface {
             else {
                 // It's in our way and we can't push it, so we're done here
                 if (push_mode === 'push') {
-                    if (actor.type.on_blocked) {
+                    // Only call this here for actors; other collisions are handled in attempt_step
+                    if (tile.type.is_actor && actor.type.on_blocked) {
                         actor.type.on_blocked(actor, this, direction, tile);
                     }
                 }
@@ -2160,9 +2154,7 @@ export class Level extends LevelInterface {
         let dest_cell = this.get_neighboring_cell(orig_cell, direction);
         if (! dest_cell) {
             if (push_mode === 'push') {
-                if (actor.type.on_blocked) {
-                    actor.type.on_blocked(actor, this, direction, null);
-                }
+                actor.type.on_blocked?.(actor, this, direction, null);
             }
             return null;
         }
@@ -2217,7 +2209,7 @@ export class Level extends LevelInterface {
 
     // Try to move the given actor one tile in the given direction and update their cooldown.
     // Return true if successful.
-    attempt_step(actor, direction) {
+    attempt_step(actor, original_direction) {
         // In mid-movement, we can't even change direction!
         if (actor.movement_cooldown > 0)
             return false;
@@ -2230,9 +2222,15 @@ export class Level extends LevelInterface {
         // FIXME that's a weird case actually since the explosion ends up still moving
         let speed = actor.type.movement_speed;
 
-        direction = this.check_movement(actor, actor.cell, direction, 'push', true);
-        if (! direction)
+        let direction = this.check_movement(actor, actor.cell, original_direction, 'push', true);
+        if (! direction) {
+            // We don't know exactly what we collided with at this point, but only bowling balls
+            // make use of this, and if it's not an actor then they don't care anyway.
+            // (This MUST be here and NOT within check_movement, or a bowling ball will explode just
+            // from a failed teleport.)
+            actor.type.on_blocked?.(actor, this, original_direction, null);
             return false;
+        }
 
         // We're clear!  Move us
         let goal_cell = this.get_neighboring_cell(actor.cell, direction);
@@ -2501,12 +2499,7 @@ export class Level extends LevelInterface {
                 }
             }
 
-            // Players push while trying to teleport; everyone else bumps
-            let push_mode = 'bump';
-            if (actor.type.is_real_player) {
-                push_mode = 'push';
-            }
-            if (this.check_movement(actor, dest.cell, direction, push_mode)) {
+            if (this.check_movement(actor, dest.cell, direction, 'push')) {
                 success = true;
                 break;
             }
