@@ -1706,6 +1706,9 @@ export class Level extends LevelInterface {
             else if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
                 // Lynx: Players in traps can't even turn, actually, even if they're open
             }
+            else if (terrain.type.name === 'cloner') {
+                // Players on clone machines can't even turn
+            }
             else {
                 this.set_actor_direction(actor, actor.decision);
             }
@@ -2122,8 +2125,15 @@ export class Level extends LevelInterface {
 
     // Can cause redirection (via railroads), so returns the movement direction on success, null on
     // failure.
-    // XXX set_direction feels rather jank but it's awkward to express otherwise
+    // XXX set_direction feels rather jank but it's awkward to express otherwise.  maybe what i want
+    // is to return success *and* the attempted direction?
     check_movement(actor, orig_cell, direction, push_mode, set_direction) {
+        let terrain = orig_cell.get_terrain();
+        if (terrain?.type.traps?.(terrain, this, actor, direction)) {
+            // An actor in a trap or cloner can't even turn!  Stop now
+            return null;
+        }
+
         if (set_direction) {
             this.set_actor_direction(actor, direction);
         }
