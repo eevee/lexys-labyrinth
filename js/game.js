@@ -1010,11 +1010,7 @@ export class Level extends LevelInterface {
             if (actor.movement_speed) {
                 this.set_tile_prop(actor, 'previous_cell', null);
                 this.set_tile_prop(actor, 'movement_speed', null);
-                // This lingers while sliding; otherwise pulling a block onto ice would squish us
-                // TODO does this also linger on force floors, then?
-                if (actor.is_pulled && ! actor.current_slide_mode && ! actor.pending_slide_mode) {
-                    this.set_tile_prop(actor, 'is_pulled', false);
-                }
+                this.set_tile_prop(actor, 'is_pulled', false);
                 if (actor.not_swimming) {
                     this.set_tile_prop(actor, 'not_swimming', false);
                 }
