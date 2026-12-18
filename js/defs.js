@@ -298,6 +298,10 @@ export const COMPAT_FLAG_CATEGORIES = [{
         label: "Creative use of a block can let you go the wrong way on force floors (\"salmon run\")",
         rulesets: new Set(['steam', 'steam-strict']),
     }, {
+        key: 'ice_corners_redirect_open_directions',
+        label: "Blocks can get trapped on ice corners",
+        rulesets: new Set(['steam', 'steam-strict']),
+    }, {
         key: 'emulate_spring_mining',
         label: "Pushing a block off a recessed wall might move you into the resulting wall (\"spring mining\")",
         rulesets: new Set(['steam-strict']),

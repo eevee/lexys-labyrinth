@@ -115,12 +115,14 @@ function _define_force_floor(direction, opposite_type) {
     };
 }
 function _define_ice_corner(dir1, dir2) {
-    let direction_map = {};
-    for (let direction of Object.keys(DIRECTIONS)) {
-        direction_map[direction] = direction;
-    }
-    direction_map[dir1] = DIRECTIONS[dir2].opposite;
-    direction_map[dir2] = DIRECTIONS[dir1].opposite;
+    let closed_direction_map = {
+        [dir1]: DIRECTIONS[dir2].opposite,
+        [dir2]: DIRECTIONS[dir1].opposite,
+    };
+    let full_direction_map = Object.assign({
+        [DIRECTIONS[dir1].opposite]: dir2,
+        [DIRECTIONS[dir2].opposite]: dir1,
+    }, closed_direction_map);
 
     return {
         layer: LAYERS.terrain,
@@ -132,7 +134,23 @@ function _define_ice_corner(dir1, dir2) {
             if (other.traits & ACTOR_TRAITS.iceproof)
                 return;
 
-            level.schedule_actor_slide(other, me.type.slide_mode, direction_map[other.direction] ?? other.direction);
+            // CC2: If a sliding object is /trying/ to leave through an open direction, redirect it
+            // into one of the walls.  This allows blocks to get stuck on an ice corner if they're
+            // blocked on one side and something with a helmet tries to push them on the other.
+            // FIXME this allows a player to softlock themselves on a half-blocked ice corner by
+            // dropping cleats and pushing into one of the closed sides, but CC2 allows them to
+            // leave, even though you can't override on ice and they ARE doing the ice animation!
+            let new_direction;
+            if (level.compat.ice_corners_redirect_open_directions) {
+                new_direction = full_direction_map[other.direction];
+            }
+            // In Lexy mode, anything that's already trying to leave an ice corner can just do so.
+            // This is why I didn't do it with modulo arithmetic!
+            else {
+                new_direction = closed_direction_map[other.direction] ?? other.direction;
+            }
+
+            level.schedule_actor_slide(other, me.type.slide_mode, new_direction);
         },
     };
 }
