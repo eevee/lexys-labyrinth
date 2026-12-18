@@ -972,6 +972,11 @@ export class Level extends LevelInterface {
 
     // Decision phase: all actors decide on their movement "simultaneously"
     do_decision_phase(forced_only = false) {
+        // Surprising timing: power sources update themselves at the start of the tic, not the end
+        for (let tile of this.power_sources) {
+            tile.type.update_power_emission?.(tile, this);
+        }
+
         for (let i = this.actors.length - 1; i >= 0; i--) {
             let actor = this.actors[i];
 
@@ -2684,14 +2689,8 @@ export class Level extends LevelInterface {
             circuit.is_powered = false;
         }
 
-        // Update the state of any tiles that can generate power.  First, static power sources
-        for (let tile of this.power_sources) {
-            if (tile.type.update_power_emission) {
-                tile.type.update_power_emission(tile, this);
-            }
-        }
-
-        // Next, actors who are standing still, on floor/electrified, and holding a lightning bolt
+        // Manually apply power from actors who are standing still, on floor/electrified, and
+        // holding a lightning bolt
         for (let actor of this.actors) {
             if (! actor.cell)
                 continue;

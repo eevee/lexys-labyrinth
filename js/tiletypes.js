@@ -2388,8 +2388,8 @@ const TILE_TYPES = {
             // all our edges, so we can be checked for actually being active via powered_edges
             return !! me.presses;
         },
-        update_power_emission(me, level) {
-        },
+        // TODO maybe try to design this more like the CC2 buttons?
+        update_power_emission(me, level) {},
         // We're also powered by (any number of) cyan buttons, so this is similar to trap code
         on_ready(me, level) {
             level.set_tile_prop(me, 'wire_directions', 15);
@@ -2582,11 +2582,20 @@ const TILE_TYPES = {
         ...COMMON_BUTTON,
         contains_wire: true,
         wire_propagation_mode: 'none',
+        // Pink buttons emit power as long as any actor was standing on them this frame.
+        // (i.e., they're still powered even if the actor is destroyed later this frame, which can
+        // really only be by a mine.)  The normal is_pressed machinery is still used for visuals.
+        on_stand(me, level, other) {
+            level.set_tile_prop(me, 'is_emitting', true);
+        },
         is_emitting(me, level) {
             // We emit current as long as we're held down
-            return me.is_pressed;
+            return me.is_emitting;
         },
-        update_power_emission(me, level) {},
+        update_power_emission(me, level) {
+            // Consider us unpowered unless we find out otherwise
+            level.set_tile_prop(me, 'is_emitting', false);
+        },
         press_button(me, level, other) {},
     },
     button_black: {
@@ -2595,22 +2604,22 @@ const TILE_TYPES = {
         wire_propagation_mode: 'cross',
         on_ready(me, level) {
             COMMON_BUTTON.on_ready(me, level);
-            me.emitting = true;
-            me.next_emitting = true;
+            me.is_emitting = true;
         },
         is_emitting(me, level) {
             // We emit current as long as there's NOT an actor fully on us
-            return me.emitting;
+            return me.is_emitting;
         },
-        // CC2 has a single frame delay between an actor stepping on/off of the button and the
-        // output changing; it's not clear why, and I can't figure out how this might have happened
-        // on accident, but it might be to compensate for logic gates firing quickly...?
-        // Same applies to light switches, but NOT pink buttons.
+        // CC2 checks for a black button press in this weird early phase, so there appears to be a
+        // single-frame delay when it's stepped onto or off of
         update_power_emission(me, level) {
-            let ret = me.emitting;
-            level.set_tile_prop(me, 'emitting', me.next_emitting);
-            level.set_tile_prop(me, 'next_emitting', ! me.is_pressed);
-            return ret;
+            // Except...  it also takes a frame to notice that there's an actor on us when the level
+            // first starts, so...
+            if (level.tic_counter === 0 && level.frame_offset === 0)
+                return;
+
+            let actor = me.cell.get_actor();
+            level.set_tile_prop(me, 'is_emitting', ! (actor && actor.movement_cooldown === 0));
         },
     },
     button_gray: {
@@ -2705,10 +2714,24 @@ const TILE_TYPES = {
             }
             return ret;
         },
+        update_power_emission(me, level) {
+            // This happens early in the frame and SHOULD only be consulted within that frame, so it
+            // doesn't need to be undoable
+            me._has_updated_emission = false;
+        },
         is_emitting(me, level, edges) {
+            if (! me._has_updated_emission) {
+                // Recompute, but only once!  (We might get called more than once because each
+                // output is probably part of a different circuit.)
+                // XXX is this jank?  should the wire phase know to specifically update us, and only
+                // us?
+                me.type._recompute_output(me, level);
+                me._has_updated_emission = true;
+            }
+
             return edges & me._output;
         },
-        update_power_emission(me, level) {
+        _recompute_output(me, level) {
             // Collect which of our edges are powered, in clockwise order starting from our
             // direction, matching _gate_types
             let input0 = !! (me.in0 && (me.powered_edges & DIRECTIONS[me.in0].bit));
@@ -2807,25 +2830,20 @@ const TILE_TYPES = {
         wire_propagation_mode: 'none',
         on_ready(me, level) {
             COMMON_BUTTON.on_ready(me, level);
-            me.emitting = false;
+            // This gets set every frame anyway, but it's needed for Lexy, which does a couple wire
+            // updates before any decision phase
+            me.is_emitting = false;
         },
-        // See button_black's commentary on the timing here
         is_emitting(me, level, edge) {
-            return me.emitting;
+            return me.is_emitting;
         },
+        // Similar to black buttons, the power state only changes early the next frame
         update_power_emission(me, level) {
-            if (me.is_first_frame) {
-                level.set_tile_prop(me, 'emitting', true);
-                level.set_tile_prop(me, 'is_first_frame', false);
-            }
-            else {
-                level.set_tile_prop(me, 'emitting', false);
-            }
+            level.set_tile_prop(me, 'is_emitting', false);
         },
         press_button(me, level) {
             // TODO distinct sfx?  more clicky?
             level.transmute_tile(me, 'light_switch_on');
-            level.set_tile_prop(me, 'is_first_frame', true);
         },
     },
     light_switch_on: {
@@ -2834,25 +2852,17 @@ const TILE_TYPES = {
         wire_propagation_mode: 'none',
         on_ready(me, level) {
             COMMON_BUTTON.on_ready(me, level);
-            me.emitting = true;
+            me.is_emitting = true;
         },
-        // See button_black's commentary on the timing here
         is_emitting(me, level, edge) {
-            return me.emitting;
+            return me.is_emitting;
         },
         update_power_emission(me, level) {
-            if (me.is_first_frame) {
-                level.set_tile_prop(me, 'emitting', false);
-                level.set_tile_prop(me, 'is_first_frame', false);
-            }
-            else {
-                level.set_tile_prop(me, 'emitting', true);
-            }
+            level.set_tile_prop(me, 'is_emitting', true);
         },
         press_button(me, level) {
             // TODO distinct sfx?  more clicky?
             level.transmute_tile(me, 'light_switch_off');
-            level.set_tile_prop(me, 'is_first_frame', true);
         },
     },
     // LL tile: circuit block, overrides the wiring on the floor below (if any)
