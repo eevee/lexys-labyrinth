@@ -2432,6 +2432,10 @@ export class Level extends LevelInterface {
         let teleporter = actor.just_stepped_on_teleporter;
         delete actor.just_stepped_on_teleporter;
 
+        // Explosions cannot teleport
+        if (actor.type.ttl)
+            return;
+
         // Weightless actors don't activate teleporters
         if (actor.traits & ACTOR_TRAITS.weightless)
             return;
