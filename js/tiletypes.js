@@ -1867,8 +1867,11 @@ const TILE_TYPES = {
         on_ready(me, level) {
             me.arrows = me.arrows ?? 0;
         },
-        traps(me, level, other) {
-            return ! other._clone_release;
+        blocks_leaving(me, level, actor, _direction) {
+            return ! actor._clone_release;
+        },
+        prevents_turning(me, level, actor) {
+            return ! actor._clone_release;
         },
         activate(me, level, aggressive = false) {
             let actor = me.cell.get_actor();
@@ -1949,8 +1952,8 @@ const TILE_TYPES = {
                 level.set_tile_prop(me, '_initially_open', false);
             }
         },
-        traps(me, level, other) {
-            if (other.type.name === 'ghost')
+        blocks_leaving(me, level, actor, _direction) {
+            if (actor.type.name === 'ghost')
                 return false;
 
             if (level.compat.traps_like_lynx) {
@@ -1960,7 +1963,38 @@ const TILE_TYPES = {
                 return ! me._lynx_ejecting;
             }
 
-            return ! me.presses && ! me._initially_open;
+            return ! (me.presses || me._initially_open);
+        },
+        prevents_turning(me, level, actor) {
+            // CC1: Blue tanks can reverse even in closed traps (though will still be stuck)
+            if (level.compat.blue_tanks_reverse_in_traps &&
+                actor.type.name === 'tank_blue' && actor.pending_reverse)
+            {
+                return false;
+            }
+
+            // Lynx: Uhh
+            if (level.compat.traps_like_lynx) {
+                // Blocks in traps can always be pushed, changing their direction
+                if (actor.type.is_block)
+                    return false;
+
+                // Players in traps can always turn (though there's a small timing issue handled in
+                // make_player_decision)
+                if (actor.type.is_real_player)
+                    return false;
+
+                // If the trap is open, it does a slide ejection, so nothing else can turn
+                if (me.presses || me._initially_open)
+                    return true;
+            }
+
+            // Open traps have no effect
+            if (me.presses || me._initially_open)
+                return false;
+
+            // Otherwise, only the player can turn in a trap
+            return ! actor.type.is_real_player;
         },
         on_power(me, level) {
             // Treat being powered or not as an extra kind of brown button press
@@ -2392,7 +2426,8 @@ const TILE_TYPES = {
         on_ready(me, level) {
             me.emitting = false;
         },
-        traps(me, level, other) {
+        blocks_leaving(me, level, other) {
+            // Unlike cloners, players can just waltz right off of these guys
             return ! other.type.is_real_player;
         },
         is_emitting(me, level) {

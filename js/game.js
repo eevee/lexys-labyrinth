@@ -139,12 +139,8 @@ export class Tile {
 
         // Trapped blocks can't be pushed
         let terrain = tile.cell.get_terrain();
-        if (terrain.type.traps && terrain.type.traps(terrain, level, tile) &&
-            // Lynx: Blocks literally in traps /can/ be pushed, and it changes their direction
-            ! (level.compat.traps_like_lynx && terrain.type.name === 'trap'))
-        {
+        if (terrain.type.prevents_turning?.(terrain, level, tile))
             return false;
-        }
 
         return true;
     }
@@ -1580,11 +1576,14 @@ export class Level extends LevelInterface {
         // (This is also why inactive players stay frozen pushing, which I like)
         this.set_tile_prop(actor, 'is_pushing', false);
 
+        let terrain = actor.cell.get_terrain();
+        // Cloners don't let us turn at all.
+        if (terrain.type.prevents_turning?.(terrain, this, actor))
+            return;
+
         let try_direction = (direction, push_mode) => {
             return !! this.check_movement(actor, actor.cell, direction, push_mode);
         };
-
-        // TODO player in a cloner can't move (but player in a trap can still turn)
 
         // The player is unusual in several ways.
         // - Only the current player can override a force floor (and only if their last move was an
@@ -1598,7 +1597,6 @@ export class Level extends LevelInterface {
         //   force floor and attempt to override but /fail/, it's not held against us -- but if we
         //   succeed, even if overriding in the same direction we're already moving, that does count
         //   as an override.
-        let terrain = actor.cell.get_terrain();
         // TODO feels weird that the slide mode is on the player but the override mode isn't
         let may_move = ! forced_only && (
             ! actor.pending_slide_mode ||
@@ -1704,10 +1702,8 @@ export class Level extends LevelInterface {
                 this.set_tile_prop(actor, 'is_blocked', false);
             }
             else if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
-                // Lynx: Players in traps can't even turn, actually, even if they're open
-            }
-            else if (terrain.type.name === 'cloner') {
-                // Players on clone machines can't even turn
+                // Lynx: We can still make decisions even in closed traps, but we don't try to turn
+                // until movement time
             }
             else {
                 this.set_actor_direction(actor, actor.decision);
@@ -1724,6 +1720,7 @@ export class Level extends LevelInterface {
                     // Lexy: If we bonked *already*, switch our decision back to the forced move.
                     // This prevents a salmon run, although it doesn't actually work in Lexy mode
                     // anyway -- blocks are synchronized with your movement, so you never bonk!
+                    // XXX then why is this here?
                     actor.decision = actor.direction;
                 }
             }
@@ -1760,14 +1757,8 @@ export class Level extends LevelInterface {
         }
 
         // Trapped actors don't even attempt to turn
-        if (terrain.type.traps && terrain.type.traps(terrain, this, actor) &&
-            // CC1: Blue tanks do still turn around, so let them go through their decision process
-            // and then just fail to move later
-            ! (this.compat.blue_tanks_reverse_in_traps &&
-                actor.type.name === 'tank_blue' && actor.pending_reverse))
-        {
+        if (terrain.type.prevents_turning?.(terrain, this, actor))
             return;
-        }
 
         // Dynamite gets an update every frame, but only when it's capable of making a decision
         if (actor.type.on_frame) {
@@ -1834,23 +1825,18 @@ export class Level extends LevelInterface {
     can_actor_leave_cell(actor, cell, direction, push_mode) {
         // The only tiles that can trap us are thin walls and terrain, so for perf (this is very hot
         // code), only bother checking those)
-        let terrain = cell[LAYERS.terrain];
         let thin_walls = cell[LAYERS.thin_wall];
+        if (thin_walls?.type.blocks_leaving?.(thin_walls, this, actor, direction))
+            return null;
 
-        if (thin_walls && thin_walls.type.blocks_leaving && thin_walls.type.blocks_leaving(thin_walls, this, actor, direction)) {
-            return null;
-        }
-        if (terrain.type.traps && terrain.type.traps(terrain, this, actor)) {
-            return null;
-        }
+        let terrain = cell[LAYERS.terrain];
         // This is where railroad redirection happens.  push_mode check is very important since the
         // redirection also calls us again
         if (push_mode !== null && terrain.type.redirect_exit) {
             direction = terrain.type.redirect_exit(terrain, this, actor, direction);
         }
-        if (terrain.type.blocks_leaving && terrain.type.blocks_leaving(terrain, this, actor, direction)) {
+        if (terrain.type.blocks_leaving?.(terrain, this, actor, direction))
             return null;
-        }
 
         return direction;
     }
@@ -1858,6 +1844,8 @@ export class Level extends LevelInterface {
     // Check if this actor can move this direction into this cell.  Returns true on success.  May
     // have side effects, depending on the value of push_mode:
     // - null: Default.  Do not impact game state.  Treat pushable objects as blocking.
+    // - 'lynx-teleport': Do not impact game state, but do check whether objects could be pushed.
+    //   Only used for teleporters under Lynx.
     // - 'slap': Fire bump triggers.  Don't move pushable objects, but do check whether they /could/
     //   be pushed, recursively if necessary, and set their 'decision'.
     //   Only used with the no_early_push Lynx compat flag.
@@ -1997,20 +1985,22 @@ export class Level extends LevelInterface {
                 this.set_actor_direction(tile, direction);
             }
 
-            if (push_mode === 'slap') {
+            if (push_mode === 'slap' || push_mode === 'lynx-teleport') {
                 if (tile.is_pushed || tile.movement_cooldown > 0 ||
                     ! this.check_movement(tile, tile.cell, direction, push_mode))
                 {
                     return false;
                 }
 
-                if (actor === this.player) {
-                    this.set_tile_prop(actor, 'is_pushing', true);
-                    this.sfx.play_once('push');
+                if (push_mode === 'slap') {
+                    if (actor === this.player) {
+                        this.set_tile_prop(actor, 'is_pushing', true);
+                        this.sfx.play_once('push');
+                    }
+                    // FIXME we get here for monsters in lynx mode!  check this is actually
+                    // possible
+                    tile.decision = direction;
                 }
-                // FIXME we get here for monsters in lynx mode!  check this is actually
-                // possible
-                tile.decision = direction;
             }
             else if (push_mode === 'push') {
                 if (actor === this.player) {
@@ -2128,12 +2118,6 @@ export class Level extends LevelInterface {
     // XXX set_direction feels rather jank but it's awkward to express otherwise.  maybe what i want
     // is to return success *and* the attempted direction?
     check_movement(actor, orig_cell, direction, push_mode, set_direction) {
-        let terrain = orig_cell.get_terrain();
-        if (terrain?.type.traps?.(terrain, this, actor, direction)) {
-            // An actor in a trap or cloner can't even turn!  Stop now
-            return null;
-        }
-
         if (set_direction) {
             this.set_actor_direction(actor, direction);
         }
@@ -2235,6 +2219,9 @@ export class Level extends LevelInterface {
         // immediately (and then we won't have a speed!)
         // FIXME that's a weird case actually since the explosion ends up still moving
         let speed = actor.type.movement_speed;
+
+        // Note that we do NOT check prevents_turning here; if we already made a decision, we get to
+        // try it, even if we're on a trap that's become closed in the meantime
 
         let direction = this.check_movement(actor, actor.cell, original_direction, 'push', true);
         if (! direction) {
@@ -2513,7 +2500,11 @@ export class Level extends LevelInterface {
                 }
             }
 
-            if (this.check_movement(actor, dest.cell, direction, 'push')) {
+            let push_mode = 'push';
+            if (this.compat.teleport_every_tic) {
+                push_mode = 'lynx-teleport';
+            }
+            if (this.check_movement(actor, dest.cell, direction, push_mode)) {
                 success = true;
                 break;
             }
