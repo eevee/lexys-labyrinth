@@ -3635,8 +3635,12 @@ const TILE_TYPES = {
         },
         decide_movement(me, level) {
             if (level.player.type.name === 'player') {
-                // If Lexy's sliding or blocked, copy her direction.
-                if (level.player.pending_slide_mode || level.player.is_blocked) {
+                // If Lexy's sliding, blocked, or pushing, copy her direction.
+                // Sometimes this will copy Lexy even when she's finished moving and has no input,
+                // because these poses are only reset during her next decision phase!
+                if (level.player.pending_slide_mode ||
+                    level.player.is_pushing || level.player.is_blocked)
+                {
                     return [level.player.direction];
                 }
                 // Hack for a bug in Lexy mode in CC2LP1 #137 Meeting in the Aisle:
@@ -3682,7 +3686,9 @@ const TILE_TYPES = {
         decide_movement(me, level) {
             // Exactly the same as above
             if (level.player.type.name === 'player2') {
-                if (level.player.pending_slide_mode || level.player.is_blocked) {
+                if (level.player.pending_slide_mode ||
+                    level.player.is_pushing || level.player.is_blocked)
+                {
                     return [level.player.direction];
                 }
                 if (! level.compat.emulate_60fps && level.player.movement_cooldown <= 3) {

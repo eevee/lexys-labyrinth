@@ -199,11 +199,19 @@ Object.assign(Tile.prototype, {
     // Sliding blocks can't be pushed directly, but they can be sort of nudged, and they'll go in
     // that direction during their next decision phase.  This stores that direction.
     pending_push: null,
-    // Rendering stuff
-    is_blocked: false,  // this one has gameplay implications for doppelgängers actually
+    // -- Rendering --
+    // Player-only, *mostly* rendering-only: determines the pose to use when the player is either
+    // pushing against something solid (blocked) or moving a block (pushing).
+    // Alas, these also affect gameplay, because a doppelgänger will copy the player's direction
+    // when she's in one of these poses, so their timing is important.
+    is_blocked: false,
     is_pushing: false,
+    // Fixes interpolation when teleporting, so the actor appears to be moving into the entry
+    // teleporter rather than smoothly warping across the level to the exit.  Also used to make the
+    // monster that killed the player appear to be moving into their cell.
+    // TODO given the ankh, maybe they *should* move into the player's cell then??
     destination_cell: null,
-    // Weird edge cases
+    // -- Weird edge cases --
     is_making_failure_move: false,
     temp_ignore_item_collision: false,
     is_detached: false,
@@ -1696,13 +1704,16 @@ export class Level extends LevelInterface {
                 }
             }
 
-            // Important timing for doppelgängers, who copy our direction when we're blocked: if we
-            // think we can move, we're no longer blocked, and if not, change our direction
-            // immediately rather than waiting for the movement phase.
+            // Important timing for doppelgängers, who copy our direction when we're blocked or
+            // pushing: if we think we can move, we're no longer blocked.  Also, we need to change
+            // our direction immediately rather than waiting for the movement phase.
+            // TODO this sort of implies that this happens for everyone?  direction changes right in
+            // check_movement, if push_mode is push?
+            // TODO wait, so, why exactly can't i clear is_blocked at the start of this method
             if (open) {
                 this.set_tile_prop(actor, 'is_blocked', false);
             }
-            else if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
+            if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
                 // Lynx: We can still make decisions even in closed traps, but we don't try to turn
                 // until movement time
             }
