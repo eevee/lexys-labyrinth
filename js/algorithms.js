@@ -86,29 +86,28 @@ export class Circuit {
 // - ignore: Skip actors entirely.  (Editor behavior.)
 // Returns a Circuit.
 export function trace_floor_circuit(levelish, actor_mode, start_cell, start_edge, on_wire, on_dead_end) {
+    // Note that if called from the editor, tiles don't have a 'cell' property
     let is_first = true;
-    let pending = [[start_cell, start_edge]];
+    let pending = [];
+    let start_actor = start_cell.get_actor();
+    if (start_actor && start_actor.type.contains_wire && (
+        (actor_mode === 'still' && start_actor.movement_cooldown === 0) || actor_mode === 'always'))
+    {
+        pending.push([start_actor, start_cell, start_edge]);
+    }
+    else {
+        pending.push([start_cell.get_terrain(), start_cell, start_edge]);
+    }
+
     let seen_cells = new Map;
     let circuit = new Circuit;
     while (pending.length > 0) {
         let next = [];
-        for (let [cell, edge] of pending) {
-            let terrain = cell.get_terrain();
-            if (! terrain)
-                continue;
-
+        for (let [tile, cell, edge] of pending) {
             let edgeinfo = DIRECTIONS[edge];
             let seen_edges = seen_cells.get(cell) ?? 0;
             if (seen_edges & edgeinfo.bit)
                 continue;
-
-            let tile = terrain;
-            let actor = cell.get_actor();
-            if (actor && actor.type.contains_wire && (
-                (actor_mode === 'still' && actor.movement_cooldown === 0) || actor_mode === 'always'))
-            {
-                tile = actor;
-            }
 
             // The wire comes in from this edge towards the center; see how it connects within this
             // cell, then check for any neighbors
@@ -118,12 +117,13 @@ export function trace_floor_circuit(levelish, actor_mode, start_cell, start_edge
                 // There's not actually a wire here, so check for things that respond to receiving
                 // power...  but if this is the starting cell, we trust the caller and skip it (XXX why)
                 for (let tile2 of cell) {
+                    // XXX this can only detect terrain lol
                     if (! tile2)
                         continue;
 
                     if (tile2.type.name === 'logic_gate') {
-                        // Logic gates are technically not wired, but still attached to
-                        // circuits, mostly so blue teleporters can follow them
+                        // Logic gates are technically not wired, but still attached to circuits,
+                        // mostly so blue teleporters can follow them
                         let wire = tile2.type._gate_types[tile2.gate_type][
                             (DIRECTIONS[edge].index - DIRECTIONS[tile2.direction].index + 4) % 4];
                         if (! wire)
@@ -132,6 +132,12 @@ export function trace_floor_circuit(levelish, actor_mode, start_cell, start_edge
                         if (wire.match(/^out/)) {
                             circuit.add_input_edge(tile2, DIRECTIONS[edge].bit);
                         }
+                    }
+                    else if (tile2.type.name === 'scanner') {
+                        // Scanners are technically not wired, but act as power sources to any
+                        // adjacent wires
+                        // TODO would love to not special-case this?  but i think it's unique
+                        circuit.add_input_edge(tile2, DIRECTIONS[edge].bit);
                     }
                     else if (tile2.type.on_power) {
                         circuit.add_tile_edge(tile2, DIRECTIONS[edge].bit);
@@ -170,27 +176,37 @@ export function trace_floor_circuit(levelish, actor_mode, start_cell, start_edge
                 if ((connections & dirinfo.bit) === 0)
                     continue;
 
-                let neighbor;
-                if ((terrain.wire_tunnel_directions ?? 0) & dirinfo.bit) {
+                if ((tile.wire_tunnel_directions ?? 0) & dirinfo.bit) {
                     // Search in this direction for a matching tunnel
                     // Note that while actors (the fuckin circuit block) can be wired, tunnels ONLY
                     // appear on terrain, and are NOT affected by actors on top
-                    neighbor = find_matching_wire_tunnel(levelish, cell.x, cell.y, direction);
+                    // TODO make a few circuit block testcases for this
+                    let neighbor = find_matching_wire_tunnel(levelish, cell.x, cell.y, direction);
+                    if (neighbor) {
+                        next.push([neighbor.get_terrain(), neighbor, dirinfo.opposite]);
+                    }
                 }
                 else {
-                    neighbor = levelish.get_neighboring_cell(cell, direction);
-                }
+                    let neighbor = levelish.get_neighboring_cell(cell, direction);
+                    if (! neighbor)
+                        continue;
 
-                /*
-                if (! neighbor || (((neighbor.get_terrain().wire_directions ?? 0) & dirinfo.opposite_bit) === 0)) {
-                    console.log("bailing here", neighbor, direction);
-                    continue;
-                }
-                */
-                if (! neighbor)
-                    continue;
+                    let neighbor_tile;
+                    let actor = neighbor.get_actor();
+                    if (actor && actor.type.contains_wire && (
+                        (actor_mode === 'still' && actor.movement_cooldown === 0) || actor_mode === 'always'))
+                    {
+                        neighbor_tile = actor;
+                    }
+                    else {
+                        neighbor_tile = neighbor.get_terrain();
+                        if ((neighbor_tile.wire_tunnel_directions ?? 0) & dirinfo.opposite_bit)
+                            // They have a tunnel facing us, so they don't actually connect
+                            continue;
+                    }
 
-                next.push([neighbor, dirinfo.opposite]);
+                    next.push([neighbor_tile, neighbor, dirinfo.opposite]);
+                }
             }
         }
         pending = next;
