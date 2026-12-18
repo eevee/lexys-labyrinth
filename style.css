@@ -18,14 +18,16 @@ body {
     background-size: 12em;
     color: #ececec;
 
-    --main-hue: 340;
-    --hover-hue: 15;
+    --main-hue: 335;
+    --hover-hue: 355;
     --selected-hue: 320;
-    --panel-bg-color: hsl(var(--main-hue), 20%, 12.5%);
+    --panel-bg-color: hsl(var(--main-hue), 20%, 10%);
     --button-bg-color: hsl(var(--main-hue), 60%, 30%);
     --button-bg-gradient: linear-gradient(to bottom, var(--button-bg-shadow-color), transparent 75%);
     --button-bg-shadow-color: #fff1;
-    --button-bg-hover-color: hsl(var(--hover-hue), 80%, 40%);
+    --button-bg-hover-color: hsl(var(--hover-hue), 80%, 30%);
+    --button-bright-bg-color: hsl(calc(var(--main-hue) + 15), 60%, 45%);
+    --button-bright-bg-hover-color: hsl(calc(var(--hover-hue) + 15), 80%, 40%);
     --generic-bg-hover-on-white: hsl(var(--hover-hue), 90%, 85%);
     --generic-bg-selected-on-white: hsl(var(--selected-hue), 50%, 85%);
     --generic-border-selected-on-white: hsl(var(--selected-hue), 60%, 75%);
@@ -76,10 +78,10 @@ button:active,
     z-index: 1;
 }
 button:enabled.button-bright {
-    background-color: hsl(var(--main-hue), 60%, 45%);
+    background-color: var(--button-bright-bg-color);
 }
 button:enabled.button-bright:hover {
-    background-color: hsl(var(--hover-hue), 70%, 50%);
+    background-color: var(--button-bright-bg-hover-color);
 }
 button:disabled {
     color: #999;
