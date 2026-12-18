@@ -2032,10 +2032,16 @@ export class Level extends LevelInterface {
                 // So for example, a block on a force floor against a wall can never be pushed
                 // directly (and will block the pusher); it can only be pending-pushed.
                 if (this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
+                    // We can't pending push in the same direction, however.  (I suspect this is a
+                    // fix for blocks coming out of a cloner into an ice corner, which can get
+                    // jammed due to ice_corners_redirect_open_directions.  I also suspect a hack
+                    // like this is what broke CC2LP1-Voting #1268 ICE BLOCK SPEED TEAM!)
                     // XXX omg...  is pending_push actually just is_pushed + decision
-                    this.set_tile_prop(tile, 'pending_push', direction);
-                    // If the block already had its decision phase this turn, override it
-                    tile.decision = direction;
+                    if (direction !== tile.direction) {
+                        this.set_tile_prop(tile, 'pending_push', direction);
+                        // If the block already had its decision phase this turn, override it
+                        tile.decision = direction;
+                    }
 
                     return false;
                 }
@@ -2067,8 +2073,10 @@ export class Level extends LevelInterface {
 
                 // Lexy/Lynx(?) behavior: Only try a pending push if a normal push fails.
                 if (! this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
-                    this.set_tile_prop(tile, 'pending_push', direction);
-                    tile.decision = direction;
+                    if (direction !== tile.direction) {
+                        this.set_tile_prop(tile, 'pending_push', direction);
+                        tile.decision = direction;
+                    }
                 }
 
                 return false;
