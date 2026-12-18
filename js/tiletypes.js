@@ -1055,6 +1055,9 @@ const TILE_TYPES = {
                 return true;
         },
         on_arrive(me, level, other) {
+            // Ghosts do /avoid/ water, but it doesn't kill them
+            if (other.type.name === 'ghost')
+                return;
             if (other.traits & ACTOR_TRAITS.waterproof)
                 return;
 
