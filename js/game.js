@@ -2509,6 +2509,13 @@ export class Level extends LevelInterface {
                 success = true;
                 break;
             }
+            else if (actor.type.ttl) {
+                // An actor that dies while *trying* to teleport (e.g. a bowling ball hitting a dirt
+                // block next to a candidate teleporter) doesn't keep trying.
+                // And, arguably, this was a successful teleport...
+                success = true;
+                break;
+            }
         }
 
         // Teleport slides happen when coming out of a teleporter, but not other times when standing
