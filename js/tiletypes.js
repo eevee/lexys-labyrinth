@@ -1966,6 +1966,9 @@ const TILE_TYPES = {
             return ! (me.presses || me._initially_open);
         },
         prevents_turning(me, level, actor) {
+            if (actor.type.name === 'ghost')
+                return false;
+
             // CC1: Blue tanks can reverse even in closed traps (though will still be stuck)
             if (level.compat.blue_tanks_reverse_in_traps &&
                 actor.type.name === 'tank_blue' && actor.pending_reverse)
