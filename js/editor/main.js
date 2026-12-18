@@ -1570,8 +1570,8 @@ export class Editor extends PrimaryView {
     }
     rotate_tile_180(tile) {
         // Note that we need to avoid short-circuiting here
-        let changed1 = this.rotate_tile_right(tile);
-        let changed2 = this.rotate_tile_right(tile);
+        let changed1 = this.rotate_tile_right(tile, false);
+        let changed2 = this.rotate_tile_right(tile, false);
         return changed1 || changed2;
     }
     mirror_tile(tile) {
@@ -1582,15 +1582,15 @@ export class Editor extends PrimaryView {
     }
     pivot_tile_main(tile) {
         // A flip along the main diagonal is equivalent to a right turn, then a horizontal mirror
-        let changed = this.rotate_tile_right(tile);
-        changed ||= this.mirror_tile(tile);
-        return changed;
+        let changed1 = this.rotate_tile_right(tile, false);
+        let changed2 = this.mirror_tile(tile);
+        return changed1 || changed2;
     }
     pivot_tile_anti(tile) {
         // A flip along the anti-diagonal is equivalent to a left turn, then a horizontal mirror
-        let changed = this.rotate_tile_left(tile);
-        changed ||= this.mirror_tile(tile);
-        return changed;
+        let changed1 = this.rotate_tile_left(tile, false);
+        let changed2 = this.mirror_tile(tile);
+        return changed1 || changed2;
     }
 
     rotate_palette_left() {
@@ -1884,6 +1884,12 @@ export class Editor extends PrimaryView {
     // completely reversible, and undo is done by performing the opposite transform rather than
     // reloading a copy of a previous state.)
     _rearrange_cells(swap_dimensions, convert_coords, upgrade_tile) {
+        if (! this.selection.is_empty) {
+            // Do it to the selection instead
+            this.selection._rearrange_cells(swap_dimensions, convert_coords, upgrade_tile);
+            return;
+        }
+
         let new_cells = [];
         let w = this.stored_level.size_x;
         let h = this.stored_level.size_y;
@@ -1895,16 +1901,10 @@ export class Editor extends PrimaryView {
             this.stored_level.size_y = h;
         }
 
-        if (! this.selection.is_empty) {
-            // Do it to the selection
-            this.selection._rearrange_cells(old_w, convert_coords, upgrade_tile);
-            return;
-        }
-
         let old_cells = this.stored_level.linear_cells;
         for (let y = 0; y < old_h; y++) {
             for (let x = 0; x < old_w; x++) {
-                let [x2, y2] = convert_coords(x, y, w, h);
+                let [x2, y2] = convert_coords(x, y, old_w, old_h);
                 let cell = old_cells[y * old_w + x];
                 for (let tile of cell) {
                     if (tile) {
@@ -2018,6 +2018,7 @@ export class Editor extends PrimaryView {
     }
 
     // Internal-use versions of the above.  These DO NOT create undo entries.
+    // To be clear, the rearrangements use the *original* width and height.
     _rotate_level_left() {
         this._rearrange_cells(
             true,
@@ -2063,7 +2064,7 @@ export class Editor extends PrimaryView {
     _pivot_level_anti() {
         this._rearrange_cells(
             true,
-            (x, y, w, h) => [w - 1 - y, h - 1 - x],
+            (x, y, w, h) => [h - 1 - y, w - 1 - x],
             tile => this.pivot_tile_anti(tile),
         );
     }

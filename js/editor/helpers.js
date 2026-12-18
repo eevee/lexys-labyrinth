@@ -114,9 +114,14 @@ export class Selection {
         this.selection_group = mk_svg('g');
         this.svg_group.append(this.selection_group);
 
-        // Note that this is a set of the ORIGINAL coordinates of the selected cells.  Moving a
-        // floated selection doesn't change this; instead it updates floated_offset
+        // Coordinates are a little loosey-goosey.  For an unfloated selection, they're the same
+        // coordinates as in the level.  A floated selection might be any arbitrary width (even
+        // larger than the level), and moving it around will change floated_offset rather than
+        // recomputing the coordinates.  Unfloating the selection will then sync back up with the
+        // level's coordinate system.
         this.cells = new Set;
+        this.internal_width;
+        // Bounding box, *within* our arbitrary coordinate system
         this.bbox = null;
         // I want a black-and-white outline ring so it shows against any background, but the only
         // way to do that in SVG is apparently to just duplicate the path
@@ -124,10 +129,20 @@ export class Selection {
         this.ring_element = mk_svg('path.overlay-selection.overlay-transient');
         this.selection_group.append(this.ring_bg_element, this.ring_element);
 
+        // XXX why is this separate?  combine with 'cells', just make values null when we're not
+        // holding the cell, and have an is_floated flag instead of checking for this
         this.floated_cells = null;
         this.floated_element = null;
         this.floated_canvas = null;
         this.floated_offset = null;
+    }
+
+    scalar_to_coords(n, w = this.internal_width) {
+        return [n % w, Math.floor(n / w)];
+    }
+
+    coords_to_scalar(x, y, w = this.internal_width) {
+        return x + y * w;
     }
 
     get is_empty() {
@@ -152,7 +167,7 @@ export class Selection {
             y -= this.floated_offset[1];
         }
 
-        return this.cells.has(this.editor.stored_level.coords_to_scalar(x, y));
+        return this.cells.has(this.coords_to_scalar(x, y));
     }
 
     create_pending(mode) {
@@ -160,6 +175,8 @@ export class Selection {
     }
 
     add_rect(rect) {
+        // FIXME need to stamp if we're floating?
+        this.internal_width = this.editor.stored_level.size_x;
         let old_cells = this.cells;
         // TODO would be nice to only store the difference between the old/new sets of cells?
         this.cells = new Set(this.cells);
@@ -283,9 +300,9 @@ export class Selection {
 
     // Faster internal version of contains() that ignores the floating offset
     _contains(x, y) {
-        let stored_level = this.editor.stored_level;
-        return stored_level.is_point_within_bounds(x, y) &&
-            this.cells.has(stored_level.coords_to_scalar(x, y));
+        return this.bbox.left <= x && x < this.bbox.right &&
+            this.bbox.top <= y && y < this.bbox.bottom &&
+            this.cells.has(this.coords_to_scalar(x, y));
     }
 
     _update_outline() {
@@ -515,7 +532,7 @@ export class Selection {
 
         let stored_level = this.editor.stored_level;
         for (let n of this.cells) {
-            let [x, y] = stored_level.scalar_to_coords(n);
+            let [x, y] = this.scalar_to_coords(n);
             x += this.floated_offset[0];
             y += this.floated_offset[1];
             // If the selection is moved so that part of it is outside the level, skip that bit
@@ -548,7 +565,7 @@ export class Selection {
         let new_cells = new Set;
         let stored_level = this.editor.stored_level;
         for (let n of old_cells) {
-            let [x, y] = stored_level.scalar_to_coords(n);
+            let [x, y] = this.scalar_to_coords(n);
             x += this.floated_offset[0];
             y += this.floated_offset[1];
 
@@ -559,10 +576,12 @@ export class Selection {
 
         let old_floated_cells = this.floated_cells;
         let old_floated_offset = this.floated_offset;
+        let old_internal_width = this.internal_width;
         this.editor._do(
             () => {
                 this._delete_floating();
                 this._set_from_set(new_cells);
+                this.internal_width = stored_level.size_x;
             },
             () => {
                 // Don't use _set_from_set here; it's not designed for an offset float
@@ -581,20 +600,27 @@ export class Selection {
     }
 
     // Modifies the cells (and their arrangement) within a floating selection
-    _rearrange_cells(original_width, convert_coords, upgrade_tile) {
+    _rearrange_cells(swap_dimensions, convert_coords, upgrade_tile) {
         if (! this.floated_cells)
             return;
 
+        // The whole coordinate system has to be rewritten, AND it can't be relative to the level
+        // because a transformation might make the selection too big for the level.  Take the
+        // opportunity to crop the selection to a coordinate system the size of the bbox.
         let new_cells = new Set;
         let new_floated_cells = new Map;
-        let w = this.editor.stored_level.size_x;
-        let h = this.editor.stored_level.size_y;
+        let new_w = this.bbox.width;
+        let new_h = this.bbox.height;
+        if (swap_dimensions) {
+            [new_w, new_h] = [new_h, new_w];
+        }
+
         for (let n of this.cells) {
-            // Alas this needs manually computing since the level may have changed size
-            let x = n % original_width;
-            let y = Math.floor(n / original_width);
-            let [x2, y2] = convert_coords(x, y, w, h);
-            let n2 = x2 + w * y2;
+            let [x, y] = this.scalar_to_coords(n);
+            x -= this.bbox.x;
+            y -= this.bbox.y;
+            let [x2, y2] = convert_coords(x, y, this.bbox.width, this.bbox.height);
+            let n2 = this.coords_to_scalar(x2, y2, new_w);
             let cell = this.floated_cells.get(n);
             cell.x = x2;
             cell.y = y2;
@@ -606,28 +632,24 @@ export class Selection {
             new_cells.add(n2);
             new_floated_cells.set(n2, cell);
         }
+        this.internal_width = new_w;
 
         // Track the old and new centers of the bboxes so the transform can be center-relative
-        let cx0 = this.bbox.x + this.bbox.width / 2;
-        let cy0 = this.bbox.y + this.bbox.height / 2;
-
-        // Alter the bbox by just transforming two opposite corners
-        let [x1, y1] = convert_coords(this.bbox.left, this.bbox.top, w, h);
-        let [x2, y2] = convert_coords(this.bbox.right - 1, this.bbox.bottom - 1, w, h);
-        let xs = [x1, x2];
-        let ys = [y1, y2];
-        xs.sort((a, b) => a - b);
-        ys.sort((a, b) => a - b);
-        this.bbox = new DOMRect(xs[0], ys[0], xs[1] - xs[0] + 1, ys[1] - ys[0] + 1);
+        let cx0 = this.floated_offset[0] + this.bbox.x + this.bbox.width / 2;
+        let cy0 = this.floated_offset[1] + this.bbox.y + this.bbox.height / 2;
+        this.bbox = new DOMRect(0, 0, new_w, new_h);
 
         // Now make it center-relative by shifting the offsets
         let cx1 = this.bbox.x + this.bbox.width / 2;
         let cy1 = this.bbox.y + this.bbox.height / 2;
-        this.floated_offset[0] += Math.floor(cx0 - cx1);
-        this.floated_offset[1] += Math.floor(cy0 - cy1);
+        this.floated_offset[0] = Math.ceil(cx0 - cx1);
+        this.floated_offset[1] = Math.ceil(cy0 - cy1);
         this._update_floating_transform();
 
         // No need for undo; this is undone by performing the reverse operation
+        // FIXME this absolutely needs explicit undo support lol, we lose information by rounding
+        // the new position.  but i think you can always undo back to before you made the selection
+        // safely so it's not urgent
         this.cells = new_cells;
         this.floated_cells = new_floated_cells;
         this._init_floated_canvas();
@@ -653,7 +675,7 @@ export class Selection {
 
         let ctx = this.floated_canvas.getContext('2d');
         for (let n of this.cells) {
-            let [x, y] = this.editor.stored_level.scalar_to_coords(n);
+            let [x, y] = this.scalar_to_coords(n);
             this.editor.renderer.draw_static_generic({
                 // Incredibly stupid hack for just drawing one cell
                 x0: 0, x1: 0,
