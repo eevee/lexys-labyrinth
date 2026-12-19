@@ -1602,13 +1602,14 @@ const TILE_TYPES = {
         layer: LAYERS.actor,
         is_actor: true,
         is_block: true,
+        is_rolling_block: true,
         collision_mask: COLLISION.block_cc2,
         blocks_collision: COLLISION.all,
         // XXX?
         item_pickup_priority: PICKUP_PRIORITIES.never,
         can_reveal_walls: true,
-        // Boulders don't directly push each other; instead on_bumped will propagate the momentum
-        // XXX can they not push other kinds of blocks?
+        // Boulders don't directly push each other; instead on_bumped will propagate the momentum.
+        // They also can't push other kinds of blocks.
         pushes: {
             ice_block: true,
             frame_block: true,
@@ -1618,35 +1619,109 @@ const TILE_TYPES = {
         movement_speed: 4,
         decide_movement(me, level) {
             if (me.rolling) {
-                level.set_tile_prop(me, 'rolling', false);
                 return [me.direction, null];
             }
             else {
                 return null;
             }
         },
+        // TODO idk if this should work unless the other boulder is actually moving.  but i'm not
+        // sure why it *does* actually
+        on_blocked(me, level, direction, obstacle) {
+            level.set_tile_prop(me, 'rolling', false);
+        },
         on_bumped(me, level, other, direction) {
-            if (other.type.name === 'boulder') {
+            console.log(other);
+            if (other.type.is_rolling_block && other.rolling) {
                 level.set_tile_prop(me, 'rolling', true);
                 level.set_tile_prop(me, 'direction', direction);
                 level.set_tile_prop(other, 'rolling', false);
             }
         },
         on_starting_move(me, level) {
-            if (!me.rolling) {
+            if (! me.rolling) {
                 level.set_tile_prop(me, 'rolling', true);
             }
         },
     },
     log: {
+        // TODO be able to place in any orientation in editor
+        // TODO become a floating log in water
+        // TODO don't un-topple into water
+        // TODO what should this do while sliding??
+        // TODO be able to rotate etc
         layer: LAYERS.actor,
         is_actor: true,
         is_block: true,
+        is_rolling_block: true,
         collision_mask: COLLISION.block_cc2,
         blocks_collision: COLLISION.all,
         item_pickup_priority: PICKUP_PRIORITIES.always,
-        visual_state() {
-            return 'standing';
+        can_reverse_on_railroad: true,
+        movement_speed: 4,
+        _DIRECTION_ORIENTATION: {
+            north: 'vertical',
+            south: 'vertical',
+            east: 'horizontal',
+            west: 'horizontal',
+        },
+        on_ready(me, level) {
+            // horizontal, vertical, or null for standing on end
+            me.orientation = null;
+        },
+        decide_movement(me, level) {
+            if (me.rolling) {
+                return [me.direction, null];
+            }
+            else {
+                return null;
+            }
+        },
+        on_blocked(me, level, direction, obstacle) {
+            level.set_tile_prop(me, 'rolling', false);
+        },
+        on_bumped(me, level, other, direction) {
+            if (other.type.is_rolling_block && other.rolling) {
+                level.set_tile_prop(me, 'rolling', true);
+                level.set_tile_prop(me, 'direction', direction);
+                level.set_tile_prop(other, 'rolling', false);
+            }
+        },
+        on_starting_move(me, level) {
+            if (me.orientation === null) {
+                // Toppling
+                level.set_tile_prop(me, 'orientation', me.type._DIRECTION_ORIENTATION[me.direction]);
+            }
+            else if (me.orientation === me.type._DIRECTION_ORIENTATION[me.direction]) {
+                // Un-toppling
+                level.set_tile_prop(me, 'orientation', null);
+            }
+            else {
+                // Rolling
+                level.set_tile_prop(me, 'rolling', true);
+            }
+        },
+        visual_state(me) {
+            if (me && me.rolling) {
+                return 'rolling';
+            }
+            else if (me && me.movement_cooldown) {
+                if (me.orientation === null) {
+                    return 'untoppling';
+                }
+                else {
+                    return 'toppling';
+                }
+            }
+            else if (me && me.orientation === 'vertical') {
+                return 'laying_ns';
+            }
+            else if (me && me.orientation === 'horizontal') {
+                return 'laying_ew';
+            }
+            else {
+                return 'standing';
+            }
         },
     },
     glass_block: {
