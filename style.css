@@ -357,8 +357,9 @@ button.--pressed,
     color: hsl(var(--main-hue), 50%, 30%);
 }
 .dialog h2 {
-    color: hsl(var(--main-hue), 75%, 25%);
+    margin-bottom: 1rem;
     border-bottom: 1px dotted hsl(var(--main-hue), 50%, 40%);
+    color: hsl(var(--main-hue), 75%, 25%);
 }
 .dialog h2:nth-child(n+1) {
     margin-top: 1rem;

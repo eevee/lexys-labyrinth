@@ -3228,11 +3228,8 @@ class OptionsOverlay extends DialogOverlay {
         this.root.classList.add('dialog-options');
         this.set_title("options");
 
-        let dl = mk('dl.formgrid');
-        this.main.append(dl);
-
-        // Simple options
-        dl.append(
+        // Basic options
+        this.main.append(mk('dl.formgrid',
             mk('dt', "Touch controls"),
             mk('dd',
                 mk('label',
@@ -3247,7 +3244,10 @@ class OptionsOverlay extends DialogOverlay {
             ),
             mk('dt'),
             mk('dd', mk('label', mk('input', {name: 'use-cc2-anim-speed', type: 'checkbox'}), " Use CC2 animation speed")),
-            mk('h2', "Audio"),
+        ));
+        // Audio options
+        this.main.append(mk('h2', "Audio"));
+        this.main.append(mk('dl.formgrid',
             mk('dt', "Music volume"),
             mk('dd.option-volume',
                 mk('label', mk('input', {name: 'music-enabled', type: 'checkbox'}), " Enabled"),
@@ -3268,7 +3268,8 @@ class OptionsOverlay extends DialogOverlay {
             ),
             mk('dt'),
             mk('dd', mk('label', mk('input', {name: 'show-captions', type: 'checkbox'}), " Enable captions")),
-        );
+        ));
+
         // Update volume live, if the player is active and was playing when this dialog was opened
         // (note that it won't auto-pause until open())
         let player = this.conductor.player;
