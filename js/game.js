@@ -3333,6 +3333,9 @@ export class Level extends LevelInterface {
         if (! tile.type.is_key && ! this.stored_level.use_cc1_boots &&
             actor.toolbelt && actor.toolbelt.length >= 4)
         {
+            if (actor.has_sealed_inventory)
+                // We're not allowed to drop things, even as overflow!
+                return false;
             let oldest_item_type = TILE_TYPES[actor.toolbelt[0]];
             if (oldest_item_type.layer === LAYERS.terrain && cell.get_terrain().type.name !== 'floor') {
                 // This is a yellow teleporter, and we are not standing on floor; abort!

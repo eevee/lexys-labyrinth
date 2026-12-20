@@ -3774,6 +3774,8 @@ const TILE_TYPES = {
     remote_gray: {
         ...COMMON_TOOL,
         on_drop(level, cell) {
+            if (cell.get_terrain().type.name === 'velcro')
+                return 'remote_gray';
             level.sfx.play_once('button-press', cell);
             level.do_gray_button(cell);
             return null;
@@ -3782,6 +3784,8 @@ const TILE_TYPES = {
     remote_green: {
         ...COMMON_TOOL,
         on_drop(level, cell) {
+            if (cell.get_terrain().type.name === 'velcro')
+                return 'remote_green';
             level.sfx.play_once('button-press', cell);
             level.pending_green_toggle = ! level.pending_green_toggle;
             return null;
@@ -3790,6 +3794,9 @@ const TILE_TYPES = {
     bucket_water: {
         ...COMMON_TOOL,
         on_depart(me, level, other) {
+            if (me.cell.get_terrain().type.name === 'velcro')
+                return;
+
             let terrain = me.cell.get_terrain();
             if (terrain.type.can_be_bucketed) {
                 level.transmute_tile(terrain, 'water');
@@ -3802,6 +3809,9 @@ const TILE_TYPES = {
     bucket_fire: {
         ...COMMON_TOOL,
         on_depart(me, level, other) {
+            if (me.cell.get_terrain().type.name === 'velcro')
+                return;
+
             let terrain = me.cell.get_terrain();
             if (terrain.type.can_be_bucketed) {
                 level.transmute_tile(terrain, 'fire');
@@ -3815,6 +3825,8 @@ const TILE_TYPES = {
         ...COMMON_TOOL,
         on_depart(me, level, other) {
             if (me.cell.get_item_mod())
+                return;
+            if (me.cell.get_terrain().type.name === 'velcro')
                 return;
 
             level.transmute_tile(me, 'puff_block');
