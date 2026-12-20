@@ -507,6 +507,8 @@ export const PALETTE = [{
         'gift_bow',
         'skeleton_key',
         'ankh',
+        'feather',
+        'dumbbell',
         'thief_lock',
         'velcro',
         'score_5x',
@@ -1284,6 +1286,14 @@ export const TILE_DESCRIPTIONS = {
     puff_block_packed: {
         name: "Emergency block",
         desc: "When dropped, inflates into a puff block.",
+    },
+    feather: {
+        name: "Feather",
+        desc: "Makes the owner as light as a feather.  Owner no longer activates most floor mechanisms: buttons, teleporters, transmogrifiers, popwalls, lilypads, turntables, cracked floors, mines, or dirt.  Owner doesn't reverse direction after hitting a wall on ice.  Cancelled out by a dumbbell.",
+    },
+    dumbbell: {
+        name: "Dumbbell",
+        desc: "Makes the owner incredibly heavy.  Owner breaks cracked floors, activates popwalls, and sinks lilypads as soon as they're stepped on.  Owner slides at normal speed and cracks ice when passing over it.  Owner compacts fire into gravel, and gravel into floor.  When dropped, can hold down a button by itself.  Cancelled out by a feather.",
     },
     score_5x: {
         name: "×5 bonus",

@@ -796,6 +796,16 @@ const TILE_ENCODING = {
         name: 'scanner',
         is_extension: true,
     },
+    0xc1: {
+        name: 'feather',
+        has_next: true,
+        is_extension: true,
+    },
+    0xc2: {
+        name: 'dumbbell',
+        has_next: true,
+        is_extension: true,
+    },
     0xd0: {
         name: 'electrified_floor',
         is_extension: true,
