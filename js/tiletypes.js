@@ -1496,6 +1496,17 @@ const TILE_TYPES = {
                     }
                 }
             }
+
+            // Pull the item out of a glass block
+            // XXX interpolates poorly, but so does glass block picking an item up
+            if (other.type.name === 'glass_block' && other.encased_item) {
+                if (level._place_dropped_item(other.encased_item, other.cell, other)) {
+                    // TODO needs its own sfx
+                    level.set_tile_prop(other, 'encased_item', null);
+                    return;
+                }
+            }
+
         },
         on_depart(me, level, other) {
             // We need to become non-sticky when an item is left on us, or it'll be impossible to
