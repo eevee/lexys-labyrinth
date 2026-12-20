@@ -99,6 +99,9 @@ export const CC2_TILESET_LAYOUT = {
         duration: 16,
         all: [[6, 2], [7, 2], [8, 2], [9, 2]],
     },
+    // These are just later frames of the exit animation, I guess?
+    bogus_exit_1: [8, 2],
+    bogus_exit_2: [9, 2],
     ice_block: {
         __special__: 'perception',
         modes: new Set(['editor', 'xray']),
@@ -925,9 +928,11 @@ export const TILE_WORLD_TILESET_LAYOUT = {
     bogus_player_burned: [3, 5],
     explosion: [3, 6],
     explosion_nb: [3, 6],
-    explosion_other: [3, 7],  // TODO ???
+    explosion_other: [3, 7],  // TODO player explosion from colliding with a monster (called 'disintegrate' in the tworld set atm)
     // 3, 8 unused
-    bogus_player_win: [3, 9],  // TODO 10 and 11 too?  does this animate?
+    bogus_player_win: [3, 9],
+    bogus_exit_1: [3, 10],
+    bogus_exit_2: [3, 11],
     bogus_player_swimming: {
         north: [3, 12],
         west: [3, 13],
@@ -1158,6 +1163,9 @@ export const LL_TILESET_LAYOUT = {
         duration: 16,
         all: [[0, 4], [1, 4], [2, 4], [3, 4]],
     },
+    // These are just later frames of the exit animation, I guess?
+    bogus_exit_1: [2, 4],
+    bogus_exit_2: [3, 4],
     '#active-player-background': {
         __special__: 'animated',
         duration: 120,
@@ -1920,17 +1928,17 @@ export const LL_TILESET_LAYOUT = {
     },
     bogus_player_drowned: {
         __special__: 'overlay',
-        overlay: [17, 27],  // splash
+        overlay: [18, 29],  // splash
         base: 'water',
     },
     bogus_player_burned_fire: {
         __special__: 'overlay',
-        overlay: [17, 26],  // explosion
+        overlay: [30, 2],  // south-facing toasted player
         base: 'fire',
     },
     bogus_player_burned: {
         __special__: 'overlay',
-        overlay: [17, 26],  // explosion
+        overlay: [30, 2],  // south-facing toasted player
         base: 'floor',
     },
 
@@ -2971,9 +2979,10 @@ const TILE_WORLD_LARGE_TILE_ORDER = [
     // Bogus tiles
     'bogus_exit_1', 'bogus_exit_2',
     'bogus_player_burned_fire', 'bogus_player_burned', 'bogus_player_win', 'bogus_player_drowned',
-    'player1_swimming_n', 'player1_swimming_w', 'player1_swimming_s', 'player1_swimming_e',
+    'bogus_player_swimming/north', 'bogus_player_swimming/west',
+    'bogus_player_swimming/south', 'bogus_player_swimming/east',
     // Actors
-    '#player1-moving', '#player1-pushing', 'dirt_block',
+    '#player1/moving', '#player1/pushing', 'dirt_block',
     'tank_blue', 'ball', 'glider', 'fireball', 'bug', 'paramecium', 'teeth', 'blob', 'walker',
     // Animations, which can be 3×3
     'splash', 'explosion', 'disintegrate',
@@ -2993,7 +3002,7 @@ export function parse_tile_world_large_tileset(canvas) {
             // TODO in tile world, skating and forced both just slide the static sprite
             skating: 'moving',
             forced: 'moving',
-            exited: 'normal',
+            exited: 'moving',
             // FIXME really these should play to completion, like lynx...
             drowned: null,
             // slimed: n/a
@@ -3193,10 +3202,10 @@ export function parse_tile_world_large_tileset(canvas) {
             }
 
             // Handle some special specs
-            if (name === '#player1-moving') {
+            if (name === '#player1/moving') {
                 layout['player']['moving'] = spec;
             }
-            else if (name === '#player1-pushing') {
+            else if (name === '#player1/pushing') {
                 layout['player']['pushing'] = spec;
             }
             else if (name.startsWith('#thin_walls/')) {
@@ -3449,21 +3458,51 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
         }
     };
 
-    if (new_spec instanceof Array && old_spec instanceof Array) {
-        // Simple frames
-        // TODO what if old_spec is *not* an array??
-        blit_tile_between_layouts(tileset, old_spec, new_spec, ctx);
+    // Migrating from a wired to non-wired tile, overlay them as if no wires
+    if (old_spec.__special__ === 'wires' && new_spec.__special__ !== 'wires') {
+        old_spec = {
+            __special__: 'overlay',
+            base: old_spec.base,
+            overlay: old_spec.wired,
+        };
     }
-    else if ((new_spec.__special__ ?? 'animated') === (old_spec.__special__ ?? 'animated')) {
-        if (! new_spec.__special__ || new_spec.__special__ === 'animated') {
-            // Actor facings
-            if (old_spec instanceof Array) {
-                old_spec = {all: old_spec};
-            }
-            if (new_spec instanceof Array) {
-                new_spec = {all: new_spec};
-            }
+    // Migrating from xray to non-xray, drop the xray
+    if (old_spec.__special__ === 'perception' && new_spec.__special__ === 'animated') {
+        old_spec = old_spec.hidden;
+    }
 
+    // Handle single frames first: we can fast-path if they're both single frames, and otherwise,
+    // upgrade them to very short animations
+    if (new_spec instanceof Array && old_spec instanceof Array) {
+        blit_tile_between_layouts(tileset, old_spec, new_spec, ctx);
+        return;
+    }
+    else if (old_spec instanceof Array) {
+        old_spec = {all: old_spec};
+    }
+    else if (new_spec instanceof Array) {
+        new_spec = {all: new_spec};
+    }
+
+    let old_type = old_spec.__special__ ?? 'animated';
+    let new_type = new_spec.__special__ ?? 'animated';
+
+    // Overlays are just doing this, twice
+    if (old_type === 'overlay') {
+        let old_base = old_spec.base;
+        if (typeof old_base === 'string') {
+            old_base = tileset.layout[old_base];
+        }
+        convert_drawspec(tileset, old_base, new_spec, ctx);
+        convert_drawspec(tileset, old_spec.overlay, new_spec, ctx);
+        return true;
+    }
+    // TODO if new...??
+
+    // Handle copying between the same format
+    if (old_type === new_type) {
+        if (new_type === 'animated') {
+            // Actor facings
             if (old_spec.all && new_spec.all) {
                 recurse('all');
             }
@@ -3480,17 +3519,17 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 convert_drawspec(tileset, old_spec.south, new_spec.all, ctx);
             }
         }
-        else if (new_spec.__special__ === 'arrows') {
+        else if (new_type === 'arrows') {
             recurse('base', 'arrows');
         }
-        else if (new_spec.__special__ === 'double-size-monster') {
+        else if (new_type === 'double-size-monster') {
             convert_drawspec(tileset, old_spec.base, new_spec.base, ctx);
             for (let [direction, fallback] of Object.entries(DOUBLE_SIZE_FALLBACK)) {
                 convert_drawspec(
                     tileset, old_spec[direction] ?? old_spec[fallback], new_spec[direction], ctx);
             }
         }
-        else if (new_spec.__special__ === 'letter') {
+        else if (new_type === 'letter') {
             recurse('base');
             // Technically this doesn't work for two layouts with letters laid out differently, but
             // no two such layouts exist, so, whatever
@@ -3506,7 +3545,7 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                     Math.ceil((new_range.range[1] - new_range.range[0]) / new_range.columns) * new_range.h);
             }
         }
-        else if (new_spec.__special__ === 'logic-gate') {
+        else if (new_type === 'logic-gate') {
             tileset.blit_to_canvas(ctx,
                 old_spec.counter_numbers.x, old_spec.counter_numbers.y,
                 new_spec.counter_numbers.x, new_spec.counter_numbers.y,
@@ -3516,10 +3555,10 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                     tileset, old_spec.logic_gate_tiles[gate_type], new_spec.logic_gate_tiles[gate_type], ctx);
             }
         }
-        else if (new_spec.__special__ === 'perception') {
+        else if (new_type === 'perception') {
             recurse('hidden', 'revealed');
         }
-        else if (new_spec.__special__ === 'railroad') {
+        else if (new_type === 'railroad') {
             recurse('base', 'railroad_switch');
             for (let key of ['railroad_ties', 'railroad_inactive', 'railroad_active']) {
                 for (let dir of ['ne', 'se', 'sw', 'nw', 'ew', 'ns']) {
@@ -3527,12 +3566,12 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 }
             }
         }
-        else if (new_spec.__special__ === 'rover') {
+        else if (new_type === 'rover') {
             // No one is ever gonna come up with an alternate rover so just copy enough to hit all
             // of CC2's frames
             recurse('glider', 'walker', 'direction');
         }
-        else if (new_spec.__special__ === 'scroll') {
+        else if (new_type === 'scroll') {
             let sx = old_spec.base[0] + Math.min(0, old_spec.scroll_region[0]);
             let sy = old_spec.base[1] + Math.min(0, old_spec.scroll_region[1]);
             let dx = new_spec.base[0] + Math.min(0, new_spec.scroll_region[0]);
@@ -3542,13 +3581,13 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 Math.abs(old_spec.scroll_region[0]) + 1,
                 Math.abs(old_spec.scroll_region[1]) + 1);
         }
-        else if (new_spec.__special__ === 'thin-walls') {
+        else if (new_type === 'thin-walls') {
             recurse('thin_walls_ns', 'thin_walls_ew');
         }
-        else if (new_spec.__special__ === 'thin-walls-cc1') {
+        else if (new_type === 'thin-walls-cc1') {
             recurse('north', 'south', 'east', 'west', 'southeast');
         }
-        else if (new_spec.__special__ === 'visual-state') {
+        else if (new_type === 'visual-state') {
             for (let key of Object.keys(new_spec)) {
                 if (key === '__special__')
                     continue;
@@ -3567,7 +3606,7 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 convert_drawspec(tileset, old_state, new_state, ctx);
             }
         }
-        else if (new_spec.__special__ === 'wires') {
+        else if (new_type === 'wires') {
             recurse('base', 'wired', 'wired_cross');
         }
         /*
@@ -3600,7 +3639,7 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
             return false;
         }
     }
-    else if (new_spec.__special__ === 'double-size-monster') {
+    else if (new_type === 'double-size-monster') {
         // Converting an old single-size monster to a new double-size one is relatively easy; we can
         // just draw the small one offset within the double-size space.  Unfortunately for layouts
         // like CC2 we can only show one vertical and one horizontal direction...
@@ -3625,10 +3664,60 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 tileset.blit_to_canvas(ctx, ...src, dx, dy);
             }
         }
+        // TODO the other way, yikes
     }
-    // TODO the other way, yikes
+    // Convert scrolling force floors to individual frames
+    else if (old_type === 'scroll' && new_type === 'animated') {
+        if (! new_spec.all)
+            return false;
+
+        for (let [i, frame] of new_spec.all.entries()) {
+            tileset.blit_to_canvas(
+                ctx,
+                old_spec.base[0] + old_spec.scroll_region[0] * i / new_spec.all.length,
+                old_spec.base[1] + old_spec.scroll_region[1] * i / new_spec.all.length,
+                ...frame);
+        }
+        return true;
+        // TODO the other way, yikes
+    }
+    // Convert between thin wall styles
+    else if (old_type === 'thin-walls' && new_type === 'thin-walls-cc1') {
+        // Draw the floors first
+        for (let direction of ['north', 'west', 'south', 'east', 'southeast']) {
+            convert_drawspec(tileset, tileset.layout.floor, new_spec[direction], ctx);
+        }
+        // Now draw the walls, carefully
+        // North/south/southeast
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ns[0], old_spec.thin_walls_ns[1],
+            new_spec.north[0], new_spec.north[1], 1, 0.5);
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ns[0], old_spec.thin_walls_ns[1] + 0.5,
+            new_spec.south[0], new_spec.south[1] + 0.5, 1, 0.5);
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ns[0], old_spec.thin_walls_ns[1] + 0.5,
+            new_spec.southeast[0], new_spec.southeast[1] + 0.5, 1, 0.5);
+        // West/east/southeast
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ew[0], old_spec.thin_walls_ew[1],
+            new_spec.west[0], new_spec.west[1], 0.5, 1);
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ew[0] + 0.5, old_spec.thin_walls_ew[1],
+            new_spec.east[0] + 0.5, new_spec.east[1], 0.5, 1);
+        tileset.blit_to_canvas(
+            ctx,
+            old_spec.thin_walls_ew[0] + 0.5, old_spec.thin_walls_ew[1],
+            new_spec.southeast[0] + 0.5, new_spec.southeast[1], 0.5, 1);
+        return true;
+    }
     // Convert buttons to/from LL, which adds depressed states
-    else if (! old_spec.__special__ && new_spec.__special__ === 'visual-state') {
+    else if (old_type === 'animated' && new_type === 'visual-state') {
         // Draw the static tile to every state in the new tileset
         for (let [key, subspec] of Object.entries(new_spec)) {
             if (key === '__special__' || typeof subspect === 'string')
@@ -3636,7 +3725,7 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
             convert_drawspec(tileset, old_spec, subspec, ctx);
         }
     }
-    else if (! new_spec.__special__ && old_spec.__special__ === 'visual-state') {
+    else if (old_type === 'visual-state' && new_type === 'animated') {
         // Draw the most fundamental state as the static tile
         let representative_spec = (
             old_spec.open  // trap
@@ -3651,6 +3740,229 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
 }
 
 export function convert_tileset_to_tile_world_animated(tileset) {
+    // The Tile World animated format is fairly flexible, even allowing for an arbitrary number of
+    // frames in some animations, at the cost of being a little more complicated to assemble.
+    // For a starting pass, copy the layout of Tile World's own built-in sheet
+    let layout = tileset.layout;
+    let tw = tileset.size_x;
+    let th = tileset.size_y;
+    // Tile positions are given in numbers of tiles, but this format uses individual rows and
+    // columns of pixels as well, so we have to add fractional tiles
+    let fx = 1 / tw;
+    let fy = 1 / th;
+    let canvas = document.createElement('canvas');
+    // This is the maximum possible *required* width, for a 12-frame-long triple-size explosion
+    // animation (which must all be in the same row)
+    canvas.width = 36 * tw + 1;
+    canvas.height = 18 * th + 10;
+    let ctx = canvas.getContext('2d');
+    // Leftmost column has a pixel marking each sentinel row, which the first row always is
+    ctx.fillRect(0, 0, 1, 1);
+
+    let x = fx;
+    let y = fy;
+    let row_height = 1;
+    // The new spec is dynamic, so we get to choose what it is, which mostly means trying to match
+    // the same number of animation frames.
+    let claim_animation_space = (columns, rows = 1) => {
+        if ((x + columns) * tw > canvas.width || rows !== row_height) {
+            y += row_height + fy;
+            x = fx;
+            row_height = rows;
+            // Mark the beginning of a new sentinel row
+            ctx.fillRect(x * tw - 1, y * th - 1, 1, 1);
+        }
+
+        let ret = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < columns; c++) {
+                ret.push([x + c, y + r]);
+            }
+        }
+        x += columns;
+        // Mark the end of an animation sequence
+        ctx.fillRect(x * tw - 1, y * th - 1, 1, 1);
+        return ret;
+    };
+    let copy_spec_shape = (old_spec) => {
+        if (old_spec instanceof Array) {
+            if (old_spec[0] instanceof Array) {
+                // Implicit animation
+                return {
+                    __special__: 'animated',
+                    all: claim_animation_space(old_spec.length),
+                };
+            }
+            else {
+                // Single tile
+                return claim_animation_space(1)[0];
+            }
+        }
+        else if (old_spec.__special__ === 'animated') {
+            if (old_spec.all) {
+                return {
+                    __special__: 'animated',
+                    all: claim_animation_space(old_spec.all.length),
+                };
+            }
+        }
+        else if (old_spec.__special__ === 'scroll') {
+            // Here we have a choice of how much to animate; Tile World uses 4 frames, so let's go
+            // with that
+            return {
+                __special__: 'animated',
+                all: claim_animation_space(4),
+            };
+        }
+        else if (old_spec.__special__ === 'overlay') {
+            return copy_spec_shape(old_spec.overlay);
+        }
+        else if (old_spec.__special__ === 'wires') {
+            // Don't support wires, so this is functionally like an overlay
+            return copy_spec_shape(old_spec.wired);
+        }
+        else if (old_spec.__special__ === 'thin-walls' || old_spec.__special__ === 'thin-walls-cc1') {
+            // Reserve individual space for all five thin wall tiles, in order
+            return {
+                __special__: 'thin-walls-cc1',
+                north: claim_animation_space(1)[0],
+                west: claim_animation_space(1)[0],
+                south: claim_animation_space(1)[0],
+                east: claim_animation_space(1)[0],
+                southeast: claim_animation_space(1)[0],
+            };
+        }
+
+        return false;
+    };
+    // The tiles that support a facing direction have a different and more rigid set of layouts.
+    // Most of them span two rows, and unlike the undirected tiles, they have fixed frame counts.
+    let copy_directional_spec_shape = (old_spec) => {
+        let representative_animation = old_spec.all ?? old_spec.north ?? old_spec;
+        if (! (representative_animation[0] instanceof Array)) {
+            // Static tiles become a 2×2 block
+            let space = claim_animation_space(2, 2);
+            return {
+                __special__: 'animated',
+                north: space[0],
+                west: space[1],
+                south: space[2],
+                east: space[3],
+            };
+        }
+
+        if (representative_animation.length === 2 || representative_animation.length === 4 ||
+            representative_animation.length === 8)
+        {
+            // With four frames we can arrange as:
+            // NNNNWWWW
+            // SSSSEEEE
+            // There's no format for two or eight frames, but convert_drawspec can handle different
+            // frame timing.
+            let space = claim_animation_space(8, 2);
+            return {
+                __special__: 'animated',
+                north: space.splice(0, 4),
+                west: space.splice(0, 4),
+                south: space.splice(0, 4),
+                east: space.splice(0, 4),
+            };
+        }
+
+        return false;
+    };
+
+    // And now just go through all the tile types and hope for the best
+    for (let name of TILE_WORLD_LARGE_TILE_ORDER) {
+        let is_directional = [
+            '#player1/moving', '#player1/pushing', 'dirt_block', 'tank_blue', 'ball',
+            'glider', 'fireball', 'bug', 'paramecium', 'teeth', 'blob', 'walker',
+        ].includes(name);
+
+        let old_spec;
+        if (name.startsWith('#thin_walls/')) {
+            if (name === '#thin_walls/north') {
+                // The tilesets consider these to be a single tile, so only check them the first time
+                name = 'thin_walls';
+                old_spec = layout.thin_walls;
+            }
+            else
+                continue;
+        }
+        else if (name.startsWith('#player1/')) {
+            let mode = name.match(/[/](.+)/)[1];
+            old_spec = layout.player[mode];
+            if (typeof old_spec === 'string') {
+                old_spec = layout.player[old_spec];
+            }
+        }
+        else if (name.startsWith('bogus_player_swimming/')) {
+            // These are treated as four individual tiles, rather than one directional tile.
+            // Also, Tile World needs the water underlaid (which is harmless even if the swimming
+            // tile already has water in it)
+            let direction = name.match(/[/](.+)/)[1];
+            old_spec = {
+                __special__: 'overlay',
+                base: 'water',
+                overlay: layout.bogus_player_swimming[direction],
+            };
+        }
+        else if (name === 'disintegrate') {
+            // FIXME Tile World has a separate animation for a player dying to a monster that other
+            // tilesets don't have (although LL could certainly add it...)
+            old_spec = layout.explosion;
+        }
+        else {
+            old_spec = layout[name];
+        }
+        if (! old_spec) {
+            console.warn("doesn't exist??", name, layout);
+            continue;
+        }
+
+        // Special case: LL's ice tile is technically animated, but not in a way anyone else can
+        // replicate, so collapse it to a single frame
+        if (name === 'ice' && old_spec.positionally_hashed) {
+            old_spec = old_spec.all[0];
+        }
+        // Tile World doesn't support showing trap state
+        else if (name === 'trap' && old_spec.__special__ === 'visual-state') {
+            old_spec = old_spec.closed;
+        }
+        // Only the LL tileset has depressed button states
+        else if (name.startsWith('button_') && old_spec.__special__ === 'visual-state') {
+            old_spec = old_spec.released;
+        }
+
+        let new_spec;
+        if (name === 'splash' || name === 'explosion') {
+            // These guys have to specifically be six or twelve frames, and we usually have four, so
+            new_spec = claim_animation_space(12);
+        }
+        else if (is_directional) {
+            new_spec = copy_directional_spec_shape(old_spec);
+        }
+        else {
+            new_spec = copy_spec_shape(old_spec);
+        }
+        if (! new_spec) {
+            console.warn("couldn't copy", name, old_spec);
+            continue;
+        }
+        console.log(name, old_spec, "=>", new_spec);
+
+        if (convert_drawspec(tileset, old_spec, new_spec, ctx) === false) {
+            console.warn("didn't convert", name, old_spec, new_spec);
+            continue;
+        }
+    }
+
+    // The very last row also needs to be marked
+    y += row_height;
+    ctx.fillRect(0, y * th, 1, 1);
+    // TODO attempt to crop the canvas?  or maybe don't bother
+
+    return canvas;
 }
 
 export function convert_tileset_to_layout(tileset, layout_ident) {
