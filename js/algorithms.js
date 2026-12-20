@@ -66,7 +66,10 @@ export const CONNECTION_FUNCTIONS = {
 export class Circuit {
     constructor() {
         this.is_powered = null;
+        // Map of individual tiles to a bitmask of their edges that connect to this circuit
         this.tiles = new Map;
+        // Similar to tiles, but only for possible power sources.  That is, this circuit is powered
+        // if-and-only-if at least one of these edges is emitting power.
         this.inputs = new Map;
     }
 
@@ -134,9 +137,8 @@ export function trace_floor_circuit(levelish, actor_mode, start_cell, start_edge
                         }
                     }
                     else if (tile2.type.name === 'scanner') {
-                        // Scanners are technically not wired, but act as power sources to any
-                        // adjacent wires
-                        // TODO would love to not special-case this?  but i think it's unique
+                        // Scanners don't have wires, but can emit power on every edge
+                        // (This is special-cased because no other tile does this)
                         circuit.add_input_edge(tile2, DIRECTIONS[edge].bit);
                     }
                     else if (tile2.type.on_power) {

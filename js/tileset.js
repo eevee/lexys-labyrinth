@@ -1227,6 +1227,7 @@ export const LL_TILESET_LAYOUT = {
     thief_tools: [6, 4],
     thief_keys: [6, 5],
     thief_lock: [7, 4],
+    velcro: [7, 5],
     floor_custom_green: [8, 4],
     floor_custom_pink: [9, 4],
     floor_custom_yellow: [10, 4],
@@ -1877,6 +1878,18 @@ export const LL_TILESET_LAYOUT = {
                 east: [13, 29],
                 south: [13, 30],
                 west: [13, 31],
+            },
+            select: {
+                north: [14, 28],
+                east: [14, 29],
+                south: [14, 30],
+                west: [14, 31],
+            },
+            pulse: {
+                north: [15, 28],
+                east: [15, 29],
+                south: [15, 30],
+                west: [15, 31],
             },
         },
     },
@@ -2825,7 +2838,7 @@ export class Tileset {
         if (tile && tile.cell) {
             // What goes on top varies a bit...
             let r = this.layout['#wire-width'] / 2;
-            if (['not', 'diode', 'delay', 'battery', 'counter'].includes(tile.gate_type)) {
+            if (['not', 'diode', 'delay', 'battery', 'counter', 'pulse'].includes(tile.gate_type)) {
                 this._draw_fourway_tile_power(tile, 0x0f, packet);
             }
             else {
