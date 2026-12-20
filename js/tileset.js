@@ -3972,7 +3972,7 @@ export function convert_tileset_to_tile_world_animated(tileset) {
             old_spec = layout[name];
         }
         if (! old_spec) {
-            throw new Error("Tileset conversion: tile type '{name}' doesn't exit (this super shouldn't happen)");
+            throw new Error(`Tileset conversion: tile type '${name}' doesn't exist (this super shouldn't happen)`);
         }
 
         // Special case: LL's ice tile is technically animated, but not in a way anyone else can
@@ -4002,7 +4002,7 @@ export function convert_tileset_to_tile_world_animated(tileset) {
         }
         if (! new_spec) {
             // Have to bail here, because failing to allocate space will fuck the whole thing up
-            throw new Error(`Tileset conversion: failed to allocate space for tile type '{name}'`);
+            throw new Error(`Tileset conversion: failed to allocate space for tile type '${name}'`);
         }
 
         if (convert_drawspec(tileset, old_spec, new_spec, ctx) === false) {
