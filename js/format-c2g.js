@@ -570,7 +570,7 @@ const TILE_ENCODING = {
                 }
 
                 let direction_offset = DIRECTIONS[tile.direction].index;
-                for (let [i, gate] of this.gate_order) {
+                for (let [i, gate] of this.gate_order.entries()) {
                     if (tile.gate_type === gate) {
                         return (i << 2) + direction_offset;
                     }
