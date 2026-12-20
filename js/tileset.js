@@ -3671,7 +3671,12 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
         if (! new_spec.all)
             return false;
 
-        for (let [i, frame] of new_spec.all.entries()) {
+        let frames = new_spec.all;
+        if (! (frames[0] instanceof Array)) {
+            frames = [frames];
+        }
+
+        for (let [i, frame] of frames.entries()) {
             tileset.blit_to_canvas(
                 ctx,
                 old_spec.base[0] + old_spec.scroll_region[0] * i / new_spec.all.length,
@@ -3916,8 +3921,7 @@ export function convert_tileset_to_tile_world_animated(tileset) {
             old_spec = layout[name];
         }
         if (! old_spec) {
-            console.warn("doesn't exist??", name, layout);
-            continue;
+            throw new Error("Tileset conversion: tile type '{name}' doesn't exit (this super shouldn't happen)");
         }
 
         // Special case: LL's ice tile is technically animated, but not in a way anyone else can
@@ -3946,13 +3950,12 @@ export function convert_tileset_to_tile_world_animated(tileset) {
             new_spec = copy_spec_shape(old_spec);
         }
         if (! new_spec) {
-            console.warn("couldn't copy", name, old_spec);
-            continue;
+            // Have to bail here, because failing to allocate space will fuck the whole thing up
+            throw new Error(`Tileset conversion: failed to allocate space for tile type '{name}'`);
         }
-        console.log(name, old_spec, "=>", new_spec);
 
         if (convert_drawspec(tileset, old_spec, new_spec, ctx) === false) {
-            console.warn("didn't convert", name, old_spec, new_spec);
+            console.warn("Tile World animated conversion: failed to draw", name, old_spec, new_spec);
             continue;
         }
     }
