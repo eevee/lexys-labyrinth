@@ -861,6 +861,14 @@ const TILE_ENCODING = {
         has_next: true,
         is_extension: true,
     },
+    0xde: {
+        name: 'thief_lock',
+        is_extension: true,
+    },
+    0xdf: {
+        name: 'velcro',
+        is_extension: true,
+    },
     0xe0: {
         name: 'gift_bow',
         has_next: true,

@@ -1917,9 +1917,14 @@ body.--debug .player-overlay-message {
     display: grid;
     grid: auto-flow calc(var(--tile-height) * var(--scale)) / repeat(4, calc(var(--tile-width) * var(--scale)));
 
+    background-image: var(--floor-tile);
     background-size: calc(var(--tile-width) * var(--scale)) calc(var(--tile-height) * var(--scale));
     width: calc(4 * var(--tile-width) * var(--scale));
     height: calc(2 * var(--tile-height) * var(--scale));
+
+    &.--is-sealed {
+        background-image: var(--wall-tile);
+    }
 }
 #player .inventory img {
     width: calc(var(--tile-width) * var(--scale));

@@ -43,6 +43,8 @@ function _define_door(key) {
         blocks(me, level, other) {
             if (other.type.name === 'ghost')
                 return false;
+            if (other.has_sealed_inventory)
+                return true;
             return ! ((other.has_item(key) || other.has_item('skeleton_key')));
         },
         on_arrive(me, level, other) {
@@ -63,6 +65,8 @@ function _define_gate(key) {
         blocks(me, level, other) {
             if (other.type.name === 'ghost')
                 return false;
+            if (other.has_sealed_inventory)
+                return true;
             return ! ((other.has_item(key) || other.has_item('skeleton_key')));
         },
         on_arrive(me, level, other) {
@@ -1394,6 +1398,12 @@ const TILE_TYPES = {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
         on_arrive(me, level, other) {
+            if (other.has_sealed_inventory) {
+                // TODO sfx for this?
+                level.set_tile_prop(other, 'has_sealed_inventory', false);
+                return;
+            }
+
             if (level.take_tool_from_actor(other, 'bribe')) {
                 if (other === level.player) {
                     level.sfx.play_once('thief-bribe', me.cell);
@@ -1417,6 +1427,12 @@ const TILE_TYPES = {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
         on_arrive(me, level, other) {
+            if (other.has_sealed_inventory) {
+                // TODO sfx for this?
+                level.set_tile_prop(other, 'has_sealed_inventory', false);
+                return;
+            }
+
             if (level.take_tool_from_actor(other, 'bribe')) {
                 if (other === level.player) {
                     level.sfx.play_once('thief-bribe', me.cell);
@@ -1434,6 +1450,58 @@ const TILE_TYPES = {
             if (lost && other === level.player) {
                 level.sfx.play_once('thief', me.cell);
             }
+        },
+    },
+    thief_lock: {
+        layer: LAYERS.terrain,
+        blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
+        on_arrive(me, level, other) {
+            if (level.take_tool_from_actor(other, 'bribe')) {
+                if (other === level.player) {
+                    level.sfx.play_once('thief-bribe', me.cell);
+                }
+                return;
+            }
+
+            if (! other.type.is_real_player)
+                return;
+
+            // TODO different sfx?
+            level.sfx.play_once('thief', me.cell);
+            level.set_tile_prop(other, 'has_sealed_inventory', true);
+        },
+    },
+    velcro: {
+        layer: LAYERS.terrain,
+        on_ready(me, level) {
+            level.set_tile_prop(me, 'has_item', !! me.cell.get_item());
+        },
+        on_arrive(me, level, other) {
+            if (me.has_item)
+                return;
+
+            if (level.drop_item(other, true)) {
+                // Success
+                // TODO needs its own sfx
+                level.sfx.play_once('drop');
+                return;
+            }
+
+            // Try keys otherwise
+            for (let key of ['key_red', 'key_blue', 'key_yellow', 'key_green']) {
+                if (level.take_key_from_actor(other, key, true, true)) {
+                    if (level._place_dropped_item(key, other.cell, other)) {
+                        // TODO needs its own sfx
+                        return;
+                    }
+                }
+            }
+        },
+        on_depart(me, level, other) {
+            // We need to become non-sticky when an item is left on us, or it'll be impossible to
+            // take the item back -- the next actor to step here will pick up the item, THEN arrive
+            // on us, and have it taken away again!  So only update this state when they leave
+            level.set_tile_prop(me, 'has_item', !! me.cell.get_item());
         },
     },
     // Item modifiers
@@ -3440,6 +3508,8 @@ const TILE_TYPES = {
                 return;
             if (me.cell.get_item_mod())
                 return;
+            if (me.cell.get_terrain().type.name === 'velcro')
+                return;
 
             // Dynamite inherits a copy of the player's inventory, which largely doesn't matter
             // except for suction boots, helmet, lightning bolt, and fire boots; keys can't matter
@@ -3583,6 +3653,8 @@ const TILE_TYPES = {
         ...COMMON_TOOL,
         transmogrifies_into: 'dynamite',
         on_drop(level, cell) {
+            if (cell.get_terrain().type.name === 'velcro')
+                return 'bowling_ball';
             return 'rolling_ball';
         },
     },
@@ -3698,6 +3770,7 @@ const TILE_TYPES = {
         ...COMMON_TOOL,
         item_traits: ACTOR_TRAITS.weighted,
     },
+    // FIXME these guys should be usable even if there's an item in the cell
     remote_gray: {
         ...COMMON_TOOL,
         on_drop(level, cell) {

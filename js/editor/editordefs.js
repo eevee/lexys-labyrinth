@@ -506,6 +506,8 @@ export const PALETTE = [{
         'gift_bow',
         'skeleton_key',
         'ankh',
+        'thief_lock',
+        'velcro',
         'score_5x',
 
         // XXX mostly impl'd?
@@ -1252,9 +1254,19 @@ export const TILE_DESCRIPTIONS = {
         desc: "A very light block.  Can push more of itself, but no other blocks.  Floats on water; doesn't sink lilypads.  Destroyed by burrs and spikes.",
     },
 
+
+    // Items
     gift_bow: {
         name: "Gift bow",
         desc: "When placed atop an item, anything may step on the item and will pick it up, even if it normally could not do so.  When placed alone, has no effect, but an item may be dropped beneath it.",
+    },
+    thief_lock: {
+        name: "Rogue",
+        desc: "Seals the inventory of a player that steps on it, preventing them from dropping tools.  Once their inventory is full, they will be unable to pick up new tools.  The effect is undone by a key or tool thief.",
+    },
+    velcro: {
+        name: "Velcro®",
+        desc: "When stepped on, extracts the actor's first tool, or first key if no tools.  Works even for actors with sealed inventories.  Bowling balls and bombs won't be set off.",
     },
     skeleton_key: {
         name: "Skeleton key",

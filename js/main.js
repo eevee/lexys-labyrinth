@@ -1532,7 +1532,9 @@ class Player extends PrimaryView {
 
         this._inventory_tiles = {};  // flush the render_inventory_tile cache
         let floor_tile = this.render_inventory_tile('floor');
-        this.inventory_el.style.backgroundImage = `url(${floor_tile})`;
+        this.inventory_el.style.setProperty('--floor-tile', `url(${floor_tile})`);
+        let wall_tile = this.render_inventory_tile('wall');
+        this.inventory_el.style.setProperty('--wall-tile', `url(${wall_tile})`);
         for (let [key, nodes] of Object.entries(this.inventory_key_nodes)) {
             nodes.img.src = this.render_inventory_tile(key);
         }
@@ -2183,6 +2185,7 @@ class Player extends PrimaryView {
 
             this.current_toolbelt[i] = tool;
         }
+        this.inventory_el.classList.toggle('--is-sealed', this.level.player.has_sealed_inventory);
 
         this.renderer.perception = (this.level && this.level.player.has_item('xray_eye')) ? 'xray' : 'normal';
 

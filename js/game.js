@@ -185,6 +185,7 @@ Object.assign(Tile.prototype, {
     movement_cooldown: 0,
     movement_speed: null,
     previous_cell: null,
+    has_sealed_inventory: false,
     // Indicates the actor's next decision is a compulsory slide of this type
     pending_slide_mode: null,
     current_slide_mode: null,  // if our current move is the result of an actual slide
@@ -2400,9 +2401,8 @@ export class Level extends LevelInterface {
                     (mod && mod.type.item_modifier === 'pickup'));
                 if (this.compat.monsters_ignore_keys && tile.type.is_key && actor.type.is_monster) {
                     // MS: Monsters never try to pick up keys
-                    try_pickup = false;
                 }
-                if (try_pickup && this.attempt_take(actor, tile)) {
+                else if (try_pickup && this.attempt_take(actor, tile)) {
                     if (tile.type.is_key) {
                         this.sfx.play_once('get-key', cell);
                     }
@@ -2582,8 +2582,10 @@ export class Level extends LevelInterface {
         }
     }
 
-    drop_item(actor) {
+    drop_item(actor, override_seal = false) {
         if (this.stored_level.use_cc1_boots)
+            return false;
+        if (actor.has_sealed_inventory && ! override_seal)
             return false;
         if (actor.movement_cooldown > 0)
             return false;
@@ -2625,8 +2627,6 @@ export class Level extends LevelInterface {
                 return false;
 
             if (type.on_drop) {
-                // FIXME quirky things happen if a dropped bowling ball can't enter the facing cell
-                // (mostly it disappears) (also arguably a bug)
                 // FIXME does this even need to be a function lol
                 name = type.on_drop(this, cell, dropping_actor);
                 if (name === null) {
@@ -3424,9 +3424,12 @@ export class Level extends LevelInterface {
         return true;
     }
 
-    take_key_from_actor(actor, name, ignore_infinity = false) {
+    take_key_from_actor(actor, name, ignore_infinity = false, override_seal = false) {
+        if (actor.has_sealed_inventory && ! override_seal)
+            return false;
+
         if (actor.keyring && (actor.keyring[name] ?? 0) > 0) {
-            if (!ignore_infinity && actor.type.infinite_items && actor.type.infinite_items[name]) {
+            if (! ignore_infinity && actor.type.infinite_items && actor.type.infinite_items[name]) {
                 // Some items can't be taken away normally, by which I mean, green or yellow keys
                 return true;
             }
