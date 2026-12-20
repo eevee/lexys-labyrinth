@@ -1337,7 +1337,6 @@ export const TILE_DESCRIPTIONS = {
         name: "Phantom ring",
         desc: "Allows its wearer to move through solid terrain.  Once they do, the ring vanishes the next time they make a move that's otherwise allowed.",
     },
-    },
 };
 
 
