@@ -2792,12 +2792,12 @@ const TILE_TYPES = {
     // Logic gates, all consolidated into a single tile type
     // TODO maybe...  don't?  maybe split up?  idk
     logic_gate: {
-        // gate_type: not, and, or, xor, nand, latch-cw, latch-ccw, counter, bogus
         _gate_types: {
             not: ['out0', null, 'in0', null],
             diode: ['out0', null, 'in0', null],
             delay: ['out0', null, 'in0', null],
             battery: ['out0', null, 'in0', null],
+            pulse: ['out0', null, 'in0', null],
             and: ['out0', 'in0', null, 'in1'],
             or: ['out0', 'in0', null, 'in1'],
             xor: ['out0', 'in0', null, 'in1'],
@@ -2806,6 +2806,8 @@ const TILE_TYPES = {
             'latch-cw': ['out0', 'in0', null, 'in1'],
             // in0 is the input, in1 is the trigger
             'latch-ccw': ['out0', 'in0', null, 'in1'],
+            // in0/in1 are the inputs, in2 is the select line
+            select: ['out0', 'in1', 'in2', 'in0'],
             // inputs: inc, dec; outputs: overflow, underflow
             counter: ['out1', 'in0', 'in1', 'out0'],
             bogus: [null, null, null, null],
@@ -2829,8 +2831,11 @@ const TILE_TYPES = {
             else if (me.gate_type === 'battery') {
                 me.timeout = 0;
             }
+            else if (me.gate_type === 'pulse') {
+                me.duration = 0;
+            }
 
-            me.in0 = me.in1 = null;
+            me.in0 = me.in1 = me.in2 = null;
             me.out0 = me.out1 = null;
             let dir = me.direction;
             for (let i = 0; i < 4; i++) {
@@ -2842,6 +2847,9 @@ const TILE_TYPES = {
                 else if (cxn === 'in1') {
                     me.in1 = dir;
                 }
+                else if (cxn === 'in2') {
+                    me.in2 = dir;
+                }
                 else if (cxn === 'out0') {
                     me.out0 = dir;
                 }
@@ -2851,7 +2859,8 @@ const TILE_TYPES = {
                 dir = dirinfo.right;
             }
         },
-        // Returns [in0, in1, out0, out1] as directions
+        // Returns [in0, in1, in2, out0, out1] as directions
+        // XXX this feels oddly fiddly, given that the order is never used by a caller
         get_wires(me) {
             let gate_def = me.type._gate_types[me.gate_type];
             let dir = me.direction;
@@ -2865,11 +2874,14 @@ const TILE_TYPES = {
                 else if (cxn === 'in1') {
                     ret[1] = dir;
                 }
-                else if (cxn === 'out0') {
+                else if (cxn === 'in2') {
                     ret[2] = dir;
                 }
-                else if (cxn === 'out1') {
+                else if (cxn === 'out0') {
                     ret[3] = dir;
+                }
+                else if (cxn === 'out1') {
+                    ret[4] = dir;
                 }
                 dir = dirinfo.right;
             }
@@ -2883,6 +2895,7 @@ const TILE_TYPES = {
             // direction, matching _gate_types
             let input0 = !! (me.in0 && (me.powered_edges & DIRECTIONS[me.in0].bit));
             let input1 = !! (me.in1 && (me.powered_edges & DIRECTIONS[me.in1].bit));
+            let input2 = !! (me.in2 && (me.powered_edges & DIRECTIONS[me.in2].bit));
             let output0 = false;
             let output1 = false;
 
@@ -2910,6 +2923,18 @@ const TILE_TYPES = {
                 }
                 output0 = (me.timeout > 0);
             }
+            else if (me.gate_type === 'pulse') {
+                // To work with Lexy mode, the pulse lasts 3 frames
+                if (input0) {
+                    let duration = Math.min(4, me.duration + 1);
+                    level.set_tile_prop(me, 'duration', duration);
+                    output0 = duration <= 3;
+                }
+                else {
+                    output0 = false;
+                    level.set_tile_prop(me, 'duration', 0);
+                }
+            }
             else if (me.gate_type === 'and') {
                 output0 = input0 && input1;
             }
@@ -2933,6 +2958,14 @@ const TILE_TYPES = {
                     level.set_tile_prop(me, 'memory', input0);
                 }
                 output0 = me.memory;
+            }
+            else if (me.gate_type === 'select') {
+                if (input2) {
+                    output0 = input1;
+                }
+                else {
+                    output0 = input0;
+                }
             }
             else if (me.gate_type === 'counter') {
                 let inc = input0 && ! me.incrementing;

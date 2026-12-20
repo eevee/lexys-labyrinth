@@ -514,6 +514,10 @@ export const PALETTE = [{
         'circuit_block/xxx',
 
         'logic_gate/diode',
+        'logic_gate/pulse',
+        'logic_gate/delay',
+        'logic_gate/battery',
+        'logic_gate/select',
     ],
 }];
 
@@ -533,12 +537,16 @@ export const SPECIAL_PALETTE_ENTRIES = {
     'railroad/switch':      { name: 'railroad', tracks: 0, track_switch: 0, entered_direction: 'north' },
     'logic_gate/not':       { name: 'logic_gate', direction: 'north', gate_type: 'not' },
     'logic_gate/diode':     { name: 'logic_gate', direction: 'north', gate_type: 'diode' },
+    'logic_gate/delay':     { name: 'logic_gate', direction: 'north', gate_type: 'delay' },
+    'logic_gate/battery':   { name: 'logic_gate', direction: 'north', gate_type: 'battery' },
+    'logic_gate/pulse':     { name: 'logic_gate', direction: 'north', gate_type: 'pulse' },
     'logic_gate/and':       { name: 'logic_gate', direction: 'north', gate_type: 'and' },
     'logic_gate/or':        { name: 'logic_gate', direction: 'north', gate_type: 'or' },
     'logic_gate/xor':       { name: 'logic_gate', direction: 'north', gate_type: 'xor' },
     'logic_gate/nand':      { name: 'logic_gate', direction: 'north', gate_type: 'nand' },
     'logic_gate/latch-cw':  { name: 'logic_gate', direction: 'north', gate_type: 'latch-cw' },
     'logic_gate/latch-ccw': { name: 'logic_gate', direction: 'north', gate_type: 'latch-ccw' },
+    'logic_gate/select':    { name: 'logic_gate', direction: 'north', gate_type: 'select' },
     'logic_gate/counter':   { name: 'logic_gate', direction: 'north', gate_type: 'counter', memory: 0 },
     'circuit_block/xxx':    { name: 'circuit_block', direction: 'south', wire_directions: 0xf },
     'sokoban_block/red':    { name: 'sokoban_block', color: 'red' },
@@ -1210,6 +1218,22 @@ export const TILE_DESCRIPTIONS = {
     'logic_gate/diode': {
         name: "Diode",
         desc: "Only transmits power in one direction.",
+    },
+    'logic_gate/pulse': {
+        name: "Pulse gate",
+        desc: "Outputs a brief pulse when powered, then not again until the power turns off and back on again.",
+    },
+    'logic_gate/delay': {
+        name: "Delay gate",
+        desc: "Outputs whatever its input was 4 tics ago (the time it takes to take one step).",
+    },
+    'logic_gate/battery': {
+        name: "Battery gate",
+        desc: "Continues to output power after its input turns off for 4 tics (the time it takes to take one step).",
+    },
+    'logic_gate/select': {
+        name: "Select gate",
+        desc: "Depending on the primary input, outputs either the input marked 0 (if unpowered) or 1 (if powered).",
     },
     boulder: {
         name: "Boulder",

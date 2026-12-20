@@ -536,6 +536,20 @@ const TILE_ENCODING = {
     0x5c: {
         name: 'logic_gate',
         modifier: {
+            gate_order: [
+                'not', 'and', 'or', 'xor',
+                'latch-cw', 'nand', null, null,
+                // counter goes approximately here
+                null, null, null, null,
+                null, null, null, null,
+                'latch-ccw', null, null, null,
+                null, null, null, null,
+                null, null, null, null,
+                null, null, null, null,
+                // LL extensions
+                'diode', 'pulse', 'delay', 'battery',
+                'select', null, null, null,
+            ],
             decode(tile, modifier) {
                 if (modifier >= 0x1e && modifier <= 0x27) {
                     // Counter, which can't be rotated
@@ -545,50 +559,21 @@ const TILE_ENCODING = {
                 }
                 else {
                     tile.direction = DIRECTION_ORDER[modifier & 0x03];
-                    let type = modifier >> 2;
-                    if (type < 7) {
-                        tile.gate_type = ['not', 'and', 'or', 'xor', 'latch-cw', 'nand', 'diode'][type];
-                    }
-                    else if (type === 16) {
-                        tile.gate_type = 'latch-ccw';
-                    }
-                    else {
-                        tile.gate_type = 'bogus';
-                    }
+                    tile.gate_type = this.gate_order[modifier >> 2] ?? 'bogus';
                 }
             },
             encode(tile) {
-                let direction_offset = DIRECTIONS[tile.direction].index;
-                if (tile.gate_type === 'not') {
-                    return 0 + direction_offset;
-                }
-                else if (tile.gate_type === 'and') {
-                    return 4 + direction_offset;
-                }
-                else if (tile.gate_type === 'or') {
-                    return 8 + direction_offset;
-                }
-                else if (tile.gate_type === 'xor') {
-                    return 12 + direction_offset;
-                }
-                else if (tile.gate_type === 'latch-cw') {
-                    return 16 + direction_offset;
-                }
-                else if (tile.gate_type === 'nand') {
-                    return 20 + direction_offset;
-                }
-                else if (tile.gate_type === 'diode') {
-                    return 24 + direction_offset;
-                }
-                else if (tile.gate_type === 'counter') {
+                if (tile.gate_type === 'counter') {
                     return 30 + tile.memory;
                 }
-                else if (tile.gate_type === 'latch-ccw') {
-                    return 64 + direction_offset;
+
+                let direction_offset = DIRECTIONS[tile.direction].index;
+                for (let [i, gate] of this.gate_order) {
+                    if (tile.gate_type === gate) {
+                        return (i << 2) + direction_offset;
+                    }
                 }
-                else {
-                    return 0xff;
-                }
+                return 0xff;
             },
         },
     },
