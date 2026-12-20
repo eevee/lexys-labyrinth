@@ -759,19 +759,6 @@ export class Level extends LevelInterface {
 
         this.wired_outputs = Array.from(wired_outputs);
         this.wired_outputs.sort((a, b) => this.coords_to_scalar(b.cell.x, b.cell.y) - this.coords_to_scalar(a.cell.x, a.cell.y));
-
-        if (! first_time) {
-            // Update wireables
-            for (let i = 0; i < this.width; i++) {
-                for (let j = 0; j < this.height; j++) {
-                    let terrain = this.cell(i, j).get_terrain();
-                    if (terrain.is_wired !== undefined) {
-                        // XXX begin?  if it's NOT the first time??
-                        terrain.type.on_begin(terrain, this);
-                    }
-                }
-            }
-        }
     }
 
     can_accept_input() {
@@ -941,26 +928,6 @@ export class Level extends LevelInterface {
     }
 
     do_init_phase() {
-        // At the beginning of the very first tic, some tiles want to do initialization that's not
-        // appropriate to do before the game begins
-        // FIXME this was originally added for bomb, which no longer uses it, so, god i would like
-        // to get rid of this
-        if (! this.done_on_begin) {
-            // Run backwards, to match actor order
-            for (let i = this.linear_cells.length - 1; i >= 0; i--) {
-                let cell = this.linear_cells[i];
-                for (let tile of cell) {
-                    if (tile && tile.type.on_begin) {
-                        tile.type.on_begin(tile, this);
-                    }
-                }
-            }
-            // It's not possible to rewind to before this happened, so clear undo and permanently
-            // set a flag
-            this.pending_undo = new UndoEntry;
-            this.done_on_begin = true;
-        }
-
         if (this.undo_enabled) {
             // Store some current level state in the undo entry.  (These will often not be modified, but
             // they only take a few bytes each so that's fine.)

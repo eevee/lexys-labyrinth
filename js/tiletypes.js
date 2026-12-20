@@ -750,6 +750,9 @@ const TILE_TYPES = {
             ['east', 'west'],
             ['north', 'south'],
         ],
+        on_ready(me, level) {
+            me.is_wired = level.is_tile_wired(me, false);
+        },
         populate_defaults(me) {
             me.tracks = 0;  // bitmask of bits 0-5, corresponding to track order above
             // FIXME it's possible to have a switch but no tracks...
@@ -825,7 +828,7 @@ const TILE_TYPES = {
             if (other.type.name === 'ghost')
                 return;
             // Wired switches are /only/ controlled by wire
-            if (level.is_tile_wired(me, false))
+            if (me.is_wired)
                 return;
 
             // Only switch if both the entering and the leaving are CURRENTLY valid directions
@@ -2163,7 +2166,7 @@ const TILE_TYPES = {
         // C2M technically supports wires in transmogrifiers, but they don't do anything
         wire_propagation_mode: 'none',
         _blob_mogrifications: ['glider', 'paramecium', 'fireball', 'bug', 'walker', 'ball', 'teeth', 'tank_blue', 'teeth_timid'],
-        on_begin(me, level) {
+        on_ready(me, level) {
             me.is_wired = level.is_tile_wired(me, false);
             me.is_active = ! me.is_wired;
         },
@@ -2318,7 +2321,7 @@ const TILE_TYPES = {
         slide_override_mode: 'player',
         contains_wire: true,
         wire_propagation_mode: 'none',
-        on_begin(me, level) {
+        on_ready(me, level) {
             me.is_wired = level.is_tile_wired(me);
             me.is_active = ! me.is_wired;
         },
@@ -2369,7 +2372,7 @@ const TILE_TYPES = {
         slide_mode: 'teleport-hard',
         contains_wire: true,
         wire_propagation_mode: 'none',
-        on_begin(me, level) {
+        on_ready(me, level) {
             // LL extension: green teleporters may be wired; if so, then powered is entry-only,
             // unpowered is exit-only
             me.is_wired = level.is_tile_wired(me);
