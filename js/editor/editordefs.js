@@ -1313,23 +1313,20 @@ export const TILE_DESCRIPTIONS = {
     },
     crystal: {
         name: "Crystal",
-        desc: "Emits power while struck by a laser.",
+        desc: "Power source.  Only provides power while hit by a laser beam.",
     },
     fan: {
         name: "Fan",
         desc: "Blows strong wind in a straight line, pushing anything in its path.  Only active while powered.",
     },
-    toll: {
-        name: "Toll",
+    toll_gate: {
+        name: "Toll gate",
         desc: "When placed atop an item, that item becomes a toll required to pass.  One of the item will be taken away every time an actor passes.  When placed alone, has no effect, but an item may be dropped beneath it.",
     },
     phantom_ring: {
         name: "Phantom ring",
-        desc: "Allows its wearer to walk through all varieties of solid walls, but mysteriously vanishes once they exit into normal space.",
+        desc: "Allows its wearer to move through solid terrain.  Once they do, the ring vanishes the next time they make a move that's otherwise allowed.",
     },
-    log: {
-        name: "Log",
-        desc: "May be rolled in one direction, in which case it acts like a boulder.  May be stood up in the other direction, in which case it stands up on end and acts like a single-push block.  Turns to grass in water.",
     },
 };
 
