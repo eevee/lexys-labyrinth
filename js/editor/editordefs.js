@@ -495,16 +495,24 @@ export const PALETTE = [{
         'turntable_cw',
         'turntable_ccw',
         'teleport_blue_exit',
-        'electrified_floor',
-        'circuit_block/xxx',
         'glass_block',
-        'logic_gate/diode',
+        'burr',
         'boulder',
+        // XXX wip
+        'log',
+        'puff_block',
 
         'gift_bow',
         'skeleton_key',
         'ankh',
         'score_5x',
+
+        // XXX mostly impl'd?
+        'button_cyan',
+        'electrified_floor',
+        'circuit_block/xxx',
+
+        'logic_gate/diode',
     ],
 }];
 
@@ -1143,7 +1151,7 @@ export const TILE_DESCRIPTIONS = {
     },
     spikes: {
         name: "Spikes",
-        desc: "Stops players (and doppelgangers) unless they have hiking boots.  Everything else can pass.",
+        desc: "Stops players (and doppelgangers) unless they have hiking boots.  Destroys glass blocks and puff blocks.  Boulders smash it into gravel.",
     },
     sand: {
         name: "Sand",
@@ -1197,6 +1205,18 @@ export const TILE_DESCRIPTIONS = {
     boulder: {
         name: "Boulder",
         desc: "Rolls when pushed.  Transfers momentum to another boulder it hits.  Fireproof.  Turns into gravel in water.  Spreads slime.",
+    },
+    log: {
+        name: "Log",
+        desc: "May be rolled in one direction, in which case it acts like a boulder.  May be stood up in the other direction, in which case it stands up on end and acts like a heavy block.  Turns to grass in water.",
+    },
+    burr: {
+        name: "Prickle",
+        desc: "A light block.  Is pulled along whenever something moves away from it.  Will pull a light block behind it.  Turns to spikes in water.",
+    },
+    puff_block: {
+        name: "Puff block",
+        desc: "A very light block.  Can push more of itself, but no other blocks.  Floats on water; doesn't sink lilypads.  Destroyed by burrs and spikes.",
     },
 
     gift_bow: {

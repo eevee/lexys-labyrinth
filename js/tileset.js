@@ -1596,11 +1596,6 @@ export const LL_TILESET_LAYOUT = {
         },
         inactive: [12, 18],
     },
-    nega_chip: {
-        __special__: 'animated',
-        duration: 48,
-        all: [[13, 19], [14, 19], [15, 19], [14, 19]],
-    },
 
     // Buttons
     button_blue: {

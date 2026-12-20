@@ -950,7 +950,15 @@ const TILE_TYPES = {
             return other.type.is_player && ! (other.traits & ACTOR_TRAITS.dirtproof);
         },
         on_arrive(me, level, other) {
-            if (other.type.name === 'glass_block') {
+            if (other.type.name === 'boulder') {
+                // Boulder smashes us into bits
+                level.transmute_tile(me, 'gravel');
+                level.spawn_animation(me.cell, 'puff');
+                level.sfx.play_once('popwall', me.cell);
+                return;
+            }
+
+            if (other.type.name === 'glass_block' || other.type.name === 'puff_block') {
                 // FIXME need a glass shatter vfx
                 level.kill_actor(other, me, 'explosion');
             }
@@ -1064,13 +1072,10 @@ const TILE_TYPES = {
             // TODO cc1 allows items under water, i think; water was on the upper layer
             level.sfx.play_once('splash', me.cell);
             let splash_type = level.compat.block_splashes_dont_block ? 'splash_nb' : 'splash';
-            if (other.type.name === 'dirt_block') {
+            if (other.type.on_sink) {
+                let new_type = other.type.on_sink(other, level, me);
                 level.transmute_tile(other, splash_type);
-                level.transmute_tile(me, 'dirt');
-            }
-            else if (other.type.name === 'frame_block') {
-                level.transmute_tile(other, splash_type);
-                level.transmute_tile(me, 'floor');
+                level.transmute_tile(me, new_type);
             }
             else if (other.type.name === 'glass_block') {
                 let item = other.encased_item;
@@ -1122,32 +1127,6 @@ const TILE_TYPES = {
                 }
                 level.transmute_tile(other, splash_type);
             }
-            else if (other.type.name === 'ice_block') {
-                level.transmute_tile(other, splash_type);
-                level.transmute_tile(me, 'ice');
-            }
-            else if (other.type.name === 'boulder') {
-                level.transmute_tile(other, splash_type);
-                level.transmute_tile(me, 'gravel');
-            }
-            else if (other.type.name === 'circuit_block') {
-                level.transmute_tile(me, 'floor');
-                level.set_tile_prop(me, 'wire_directions', other.wire_directions);
-                level.transmute_tile(other, splash_type);
-                level.recalculate_circuitry_next_wire_phase = true;
-            }
-            else if (other.type.name === 'sokoban_block') {
-                level.transmute_tile(me, ({
-                    red: 'floor_custom_pink',
-                    blue: 'floor_custom_blue',
-                    yellow: 'floor_custom_yellow',
-                    green: 'floor_custom_green',
-                })[other.color]);
-                level.transmute_tile(other, splash_type);
-            }
-            else if (other.type.name === 'puff_block') {
-                // Puff blocks float!  Do nothing
-            }
             else {
                 level.kill_actor(other, me, 'splash', null, 'drowned');
             }
@@ -1174,7 +1153,7 @@ const TILE_TYPES = {
                 return;
 
             // Gliders don't sink us (but ghosts do)
-            if (other.type.name === 'glider')
+            if (other.type.name === 'glider' || other.type.name === 'puff_block')
                 return;
             if (other.traits & ACTOR_TRAITS.weightless)
                 return;
@@ -1536,6 +1515,13 @@ const TILE_TYPES = {
         innate_traits: ACTOR_TRAITS.fireproof | ACTOR_TRAITS.shockproof,
         can_reverse_on_railroad: true,
         movement_speed: 4,
+        pushes: {
+            // Puff blocks are light enough to be pushed by anything
+            puff_block: true,
+        },
+        on_sink(_me, _level, _water) {
+            return 'dirt';
+        },
     },
     ice_block: {
         layer: LAYERS.actor,
@@ -1560,6 +1546,9 @@ const TILE_TYPES = {
             // FIXME probably they should only be able to push other light blocks
             ...COMMON_PUSHES,
             dirt_block: false,
+        },
+        on_sink(_me, _level, _water) {
+            return 'ice';
         },
         on_after_bumped(me, level, other) {
             // Fireballs melt ice blocks on regular floor FIXME and water!
@@ -1588,6 +1577,9 @@ const TILE_TYPES = {
             return me.arrows && me.arrows.has(direction);
         },
         pushes: COMMON_PUSHES,
+        on_sink(_me, _level, _water) {
+            return 'floor';
+        },
         on_clone(me, original) {
             me.arrows = new Set(original.arrows);
         },
@@ -1612,13 +1604,16 @@ const TILE_TYPES = {
         can_reveal_walls: true,
         // Boulders don't directly push each other; instead on_bumped will propagate the momentum.
         // They also can't push other kinds of blocks.
-        pushes: {
-            ice_block: true,
-            frame_block: true,
-        },
         innate_traits: ACTOR_TRAITS.fireproof | ACTOR_TRAITS.shockproof,
         can_reverse_on_railroad: true,
         movement_speed: 4,
+        pushes: {
+            // Puff blocks are light enough to be pushed by anything
+            puff_block: true,
+        },
+        on_sink(_me, _level, _water) {
+            return 'gravel';
+        },
         decide_movement(me, level) {
             if (me.rolling) {
                 return [me.direction, null];
@@ -1661,6 +1656,10 @@ const TILE_TYPES = {
         item_pickup_priority: PICKUP_PRIORITIES.always,
         can_reverse_on_railroad: true,
         movement_speed: 4,
+        pushes: {
+            // Puff blocks are light enough to be pushed by anything
+            puff_block: true,
+        },
         _DIRECTION_ORIENTATION: {
             north: 'vertical',
             south: 'vertical',
@@ -1736,6 +1735,11 @@ const TILE_TYPES = {
         can_reveal_walls: true,
         can_reverse_on_railroad: true,
         movement_speed: 4,
+        // TODO i really feel like glass blocks should multipush
+        pushes: {
+            // Puff blocks are light enough to be pushed by anything
+            puff_block: true,
+        },
         try_pickup_item(me, level) {
             // Suck up any item that could be picked up off of the floor, and put it in our
             // encased_item slot (which is, somewhat confusingly, distinct from our inventory -- we
@@ -1781,10 +1785,25 @@ const TILE_TYPES = {
         collision_mask: COLLISION.block_cc2,
         blocks_collision: COLLISION.all,
         item_pickup_priority: PICKUP_PRIORITIES.never,
+        innate_traits: ACTOR_TRAITS.waterproof,
         movement_speed: 4,
         pushes: {
             // Super-light: can only push more of itself
+            // (which ironically is the behavior of a heavy block)
             puff_block: true,
+        },
+        on_bumped(me, level, other) {
+            // Pops when bumped by a burr
+            if (other.type.name === 'burr') {
+                // Use the nonblocking explosion so it's not immediately erased
+                level.kill_actor(me, other, 'explosion_nb', 'bomb');
+            }
+        },
+        on_blocked(me, level, direction, obstacle) {
+            // Pops when pushed into a burr
+            if (obstacle && obstacle.type.name === 'burr') {
+                level.kill_actor(me, obstacle, 'explosion_nb', 'bomb');
+            }
         },
         visual_state() {
             return 'standing';
@@ -1795,12 +1814,15 @@ const TILE_TYPES = {
         is_actor: true,
         is_block: true,
         is_sticky_block: true,
-        innate_traits: ACTOR_TRAITS.adhesive,
         collision_mask: COLLISION.block_cc2,
         blocks_collision: COLLISION.all,
         item_pickup_priority: PICKUP_PRIORITIES.never,
+        innate_traits: ACTOR_TRAITS.adhesive,
         movement_speed: 4,
         pushes: COMMON_PUSHES,
+        on_sink(_me, _level, _water) {
+            return 'spikes';
+        },
     },
 
     // ------------------------------------------------------------------------------------------------
@@ -1912,6 +1934,14 @@ const TILE_TYPES = {
         movement_speed: 4,
         populate_defaults(me) {
             me.color = 'red';
+        },
+        on_sink(me, _level, _water) {
+            return ({
+                red: 'floor_custom_pink',
+                blue: 'floor_custom_blue',
+                yellow: 'floor_custom_yellow',
+                green: 'floor_custom_green',
+            })[me.color];
         },
         on_clone(me, original) {
             me.color = original.color;
@@ -2990,6 +3020,11 @@ const TILE_TYPES = {
         wire_propagation_mode: 'autocross',
         can_reverse_on_railroad: true,
         movement_speed: 4,
+        on_sink(me, level, water) {
+            level.set_tile_prop(water, 'wire_directions', me.wire_directions);
+            level.recalculate_circuitry_next_wire_phase = true;
+            return 'floor';
+        },
         // XXX what the hell where's the on_rotate for this??
         on_clone(me, original) {
             me.wire_directions = original.wire_directions;
