@@ -1048,7 +1048,7 @@ export const TILE_DESCRIPTIONS = {
     },
     teleport_green: {
         name: "Green teleporter",
-        desc: "Teleports a traveller to a green teleporter chosen at random.  Chooses an available exit direction at random, but if the chosen destination has none, the teleport will fail.",
+        desc: "Teleports a traveller to a green teleporter chosen at random.  Chooses an available exit direction at random, but if the chosen destination has none, the teleport will fail.\n\nLL extension: May contain wires, in which case it's entry-only when powered, and exit-only (acting like floor) when unpowered.  Does not transmit power.",
     },
     stopwatch_bonus: {
         name: "Time bonus",

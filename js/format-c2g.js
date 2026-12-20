@@ -193,6 +193,8 @@ const TILE_ENCODING = {
     },
     0x13: {
         name: 'teleport_green',
+        // LL extension
+        modifier: modifier_wire,
     },
     0x14: {
         name: 'exit',
