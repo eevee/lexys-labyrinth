@@ -1522,7 +1522,9 @@ const TILE_TYPES = {
         },
     },
 
-    // Mechanisms
+    // ------------------------------------------------------------------------------------------------
+    // Blocks
+
     dirt_block: {
         layer: LAYERS.actor,
         is_actor: true,
@@ -1788,6 +1790,21 @@ const TILE_TYPES = {
             return 'standing';
         },
     },
+    burr: {
+        layer: LAYERS.actor,
+        is_actor: true,
+        is_block: true,
+        is_sticky_block: true,
+        innate_traits: ACTOR_TRAITS.adhesive,
+        collision_mask: COLLISION.block_cc2,
+        blocks_collision: COLLISION.all,
+        item_pickup_priority: PICKUP_PRIORITIES.never,
+        movement_speed: 4,
+        pushes: COMMON_PUSHES,
+    },
+
+    // ------------------------------------------------------------------------------------------------
+    // Other mechanisms
 
     green_floor: {
         layer: LAYERS.terrain,

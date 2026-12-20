@@ -2190,6 +2190,7 @@ export class Level extends LevelInterface {
         // block to stop us, and it has to use pending decisions rather than an immediate move
         // because we're still in the way (so the block can't move) and also to prevent a block from
         // being able to follow us through a swivel (which we haven't swiveled at decision time).
+        // FIXME add support for the burr here, i guess
         if (this.compat.use_legacy_hooking && (actor.traits & ACTOR_TRAITS.adhesive)) {
             let behind_cell = this.get_neighboring_cell(orig_cell, DIRECTIONS[direction].opposite);
             if (this.compat.hook_wraps_around_grid &&
@@ -2207,6 +2208,7 @@ export class Level extends LevelInterface {
                 let behind_actor = behind_cell.get_actor();
                 if (behind_actor && actor.can_pull(behind_actor, direction)) {
                     if (behind_actor.movement_cooldown) {
+                        // Hook catches on them, and we can't move!
                         return null;
                     }
                     else if (push_mode === 'push') {
@@ -2284,11 +2286,14 @@ export class Level extends LevelInterface {
         // Do Lexy-style hooking here: only attempt to pull things just after we've actually moved
         // successfully, which means the hook can never stop us from moving and hook slapping is not
         // a thing, and also make them a real move rather than a weird pending thing
-        if (! this.compat.use_legacy_hooking && (actor.traits & ACTOR_TRAITS.adhesive)) {
-            let behind_cell = this.get_neighboring_cell(orig_cell, DIRECTIONS[direction].opposite);
-            if (behind_cell) {
-                let behind_actor = behind_cell.get_actor();
-                if (behind_actor && actor.can_pull(behind_actor, direction) && behind_actor.type.is_block) {
+        let behind_cell = this.get_neighboring_cell(orig_cell, DIRECTIONS[direction].opposite);
+        // An actor being pushed can't also pull; whatever's behind them is pushing them!
+        if (! this.compat.use_legacy_hooking && behind_cell && ! actor.is_pushed) {
+            let behind_actor = behind_cell.get_actor();
+            if (behind_actor &&
+                ((actor.traits & ACTOR_TRAITS.adhesive) || behind_actor.type.is_sticky_block))
+            {
+                if (actor.can_pull(behind_actor, direction) && behind_actor.type.is_block) {
                     this.set_tile_prop(behind_actor, 'is_pulled', true);
                     this.attempt_out_of_turn_step(behind_actor, direction);
                 }

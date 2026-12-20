@@ -836,8 +836,14 @@ const TILE_ENCODING = {
         name: 'boulder',
         has_next: true,
         extra_args: [arg_direction],
+        is_extension: true,
     },
-    // 0xd7
+    0xd7: {
+        name: 'log',
+        has_next: true,
+        extra_args: [arg_direction],
+        is_extension: true,
+    },
     0xd8: {
         name: 'dash_floor',
         is_extension: true,
@@ -849,6 +855,12 @@ const TILE_ENCODING = {
     },
     0xda: {
         name: 'glass_block',
+        has_next: true,
+        extra_args: [arg_direction],
+        is_extension: true,
+    },
+    0xdb: {
+        name: 'burr',
         has_next: true,
         extra_args: [arg_direction],
         is_extension: true,
