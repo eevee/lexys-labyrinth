@@ -2738,9 +2738,11 @@ const TILE_TYPES = {
             // We emit current as long as we're held down
             return me.is_emitting;
         },
-        update_power_emission(me, level) {
-            // Consider us unpowered unless we find out otherwise
-            level.set_tile_prop(me, 'is_emitting', false);
+        update_power_emission(me, level, precedes_decision_phase) {
+            if (precedes_decision_phase) {
+                // Consider us unpowered unless we find out otherwise
+                level.set_tile_prop(me, 'is_emitting', false);
+            }
         },
         press_button(me, level, other) {},
     },
@@ -2761,11 +2763,24 @@ const TILE_TYPES = {
         update_power_emission(me, level) {
             // Except...  it also takes a frame to notice that there's an actor on us when the level
             // first starts, so...
+            // TODO does this mean i *still* have this timing wrong?  is it at the end of the frame,
+            // *after* the wire update?
             if (level.tic_counter === 0 && level.frame_offset === 0)
                 return;
 
             let actor = me.cell.get_actor();
-            level.set_tile_prop(me, 'is_emitting', ! (actor && actor.movement_cooldown === 0));
+            if (actor && actor.movement_cooldown === 0) {
+                level.set_tile_prop(me, 'is_emitting', false);
+                return;
+            }
+
+            let item = me.cell.get_item();
+            if (item && item.type.name === 'dumbbell') {
+                level.set_tile_prop(me, 'is_emitting', false);
+                return;
+            }
+
+            level.set_tile_prop(me, 'is_emitting', true);
         },
     },
     button_gray: {
@@ -2860,24 +2875,10 @@ const TILE_TYPES = {
             }
             return ret;
         },
-        update_power_emission(me, level) {
-            // This happens early in the frame and SHOULD only be consulted within that frame, so it
-            // doesn't need to be undoable
-            me._has_updated_emission = false;
-        },
         is_emitting(me, level, edges) {
-            if (! me._has_updated_emission) {
-                // Recompute, but only once!  (We might get called more than once because each
-                // output is probably part of a different circuit.)
-                // XXX is this jank?  should the wire phase know to specifically update us, and only
-                // us?
-                me.type._recompute_output(me, level);
-                me._has_updated_emission = true;
-            }
-
             return edges & me._output;
         },
-        _recompute_output(me, level) {
+        update_power_emission(me, level) {
             // Collect which of our edges are powered, in clockwise order starting from our
             // direction, matching _gate_types
             let input0 = !! (me.in0 && (me.powered_edges & DIRECTIONS[me.in0].bit));

@@ -854,19 +854,25 @@ export class Level extends LevelInterface {
         // Under CC2 rules, each full tic has two wire phases before the player can move, then one
         // afterwards.  Even at 20 tps, wire should run at the same rate...  but in order to render
         // the latest state of the wire, all the wire phases should happen at the end of the tic.
-        // To keep timing the same, the first tic still needs two early wire phases.
+        // To keep timing the same, the first tic still needs two early wire phases, and every extra
+        // wire phase needs a power update before it as well.
         if (this.tic_counter === 0) {
+            this.update_power_sources(false);
             this.do_wire_phase();
+            this.update_power_sources(false);
             this.do_wire_phase();
         }
 
+        this.update_power_sources(true);
         this.do_decision_phase();
         this.do_action_phase(3);
 
         // Wire updates every frame, which means thrice per tic
         this.do_wire_phase();
         // This is where the third CC2 frame would normally end
+        this.update_power_sources(false);
         this.do_wire_phase();
+        this.update_power_sources(false);
         this.do_wire_phase();
 
         this.do_cleanup_phase();
@@ -875,16 +881,20 @@ export class Level extends LevelInterface {
     // CC2 loop: similar to the Lynx loop, but run three times per tic, and non-forced decisions can
     // only be made every third frame
     _advance_tic_lynx60() {
+        // Surprising timing: power sources update themselves at the start of the tic, not the end
+        this.update_power_sources(true);
         this.do_decision_phase(true);
         this.do_action_phase(1);
         this.do_wire_phase();
 
         this.frame_offset = 1;
+        this.update_power_sources(true);
         this.do_decision_phase(true);
         this.do_action_phase(1);
         this.do_wire_phase();
 
         this.frame_offset = 2;
+        this.update_power_sources(true);
         this.do_decision_phase();
         this.do_action_phase(1);
         this.do_wire_phase();
@@ -947,11 +957,6 @@ export class Level extends LevelInterface {
 
     // Decision phase: all actors decide on their movement "simultaneously"
     do_decision_phase(forced_only = false) {
-        // Surprising timing: power sources update themselves at the start of the tic, not the end
-        for (let tile of this.power_sources) {
-            tile.type.update_power_emission?.(tile, this);
-        }
-
         for (let i = this.actors.length - 1; i >= 0; i--) {
             let actor = this.actors[i];
 
@@ -2661,6 +2666,15 @@ export class Level extends LevelInterface {
     }
 
     // Wiring -----------------------------------------------------------------------------------------
+
+    update_power_sources(precedes_decision_phase) {
+        // In Lexy mode, this is called a couple extra times between decision phases to keep the
+        // timing the same.  But some tiles, like pink buttons, also get their state updated during
+        // idle phases.  This flag tells those tiles whether an idle phase is on the way.
+        for (let tile of this.power_sources) {
+            tile.type.update_power_emission?.(tile, this, precedes_decision_phase);
+        }
+    }
 
     do_wire_phase() {
         if (this.recalculate_circuitry_next_wire_phase) {
