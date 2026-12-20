@@ -145,7 +145,11 @@ export const CC2_TILESET_LAYOUT = {
         bomb: [5, 4],
         fuse: [7, 4],
     },
-    dormant_bomb: [5, 4],  // compat tile, so needs a fallback
+    dormant_bomb: {
+        __special__: 'animated',
+        is_compat_fallback: true,  // i.e. don't export me
+        all: [5, 4],
+    },
     green_bomb: {
         __special__: 'bomb-fuse',
         bomb: [6, 4],
@@ -162,8 +166,12 @@ export const CC2_TILESET_LAYOUT = {
 
     explosion: [[0, 5], [1, 5], [2, 5], [3, 5]],
     explosion_nb: [[0, 5], [1, 5], [2, 5], [3, 5]],
-    splash_slime: [[0, 5], [1, 5], [2, 5], [3, 5]],
     splash: [[4, 5], [5, 5], [6, 5], [7, 5]],
+    splash_slime: {
+        __special__: 'animated',
+        is_compat_fallback: true,  // i.e. don't export me
+        all: [[4, 5], [5, 5], [6, 5], [7, 5]],
+    },
     splash_nb: [[4, 5], [5, 5], [6, 5], [7, 5]],
     flame_jet_off: [8, 5],
     flame_jet_on: {
@@ -313,7 +321,11 @@ export const CC2_TILESET_LAYOUT = {
         },
     },
     popwall: [8, 10],
-    popwall2: [8, 10],  // compat tile, so needs a fallback
+    popwall2: {
+        __special__: 'animated',
+        is_compat_fallback: true,  // i.e. don't export me
+        all: [8, 10],
+    },
     gravel: [9, 10],
     ball: {
         __special__: 'animated',
@@ -534,7 +546,11 @@ export const CC2_TILESET_LAYOUT = {
             duration: 16,
             all: [[12, 19], [13, 19], [14, 19], [15, 19]],
         },
-        inactive: [12, 19],
+        inactive: {
+            __special__: 'animated',
+            is_compat_fallback: true,
+            all: [12, 19],
+        },
     },
     teleport_red: {
         __special__: 'wires',
@@ -547,7 +563,11 @@ export const CC2_TILESET_LAYOUT = {
                 cc2_duration: 16,
                 all: [[4, 20], [5, 20], [6, 20], [7, 20]],
             },
-            inactive: [4, 20],
+            inactive: {
+                __special__: 'animated',
+                is_compat_fallback: true,
+                all: [4, 20],
+            },
         },
     },
     slime: {
@@ -612,6 +632,7 @@ export const CC2_TILESET_LAYOUT = {
         // The classic CC2 behavior, spinning/slipping on ice
         skating: {
             __special__: 'animated',
+            is_compat_fallback: true,
             global: false,
             duration: 0.5,
             all: [
@@ -621,6 +642,8 @@ export const CC2_TILESET_LAYOUT = {
         },
         // TODO i don't know what CC2 does
         forced: {
+            __special__: 'animated',
+            is_compat_fallback: true,
             north: [2, 22],
             east: [10, 22],
             south: [2, 23],
@@ -765,6 +788,7 @@ export const CC2_TILESET_LAYOUT = {
         // The classic CC2 behavior, spinning on ice (which can never happen but)
         skating: {
             __special__: 'animated',
+            is_compat_fallback: true,
             global: false,
             duration: 0.5,
             all: [
@@ -774,6 +798,8 @@ export const CC2_TILESET_LAYOUT = {
         },
         // TODO i don't know what CC2 does
         forced: {
+            __special__: 'animated',
+            is_compat_fallback: true,
             north: [2, 27],
             east: [10, 27],
             south: [2, 28],
@@ -864,7 +890,7 @@ export const TILE_WORLD_TILESET_LAYOUT = {
         east: [0, 9],
         southeast: [3, 0],
     },
-    // This is the non-directed dirt block, which we don't have
+    // This is the non-directed dirt block, which we don't use
     // dirt_block: [0, 10],
     dirt: [0, 11],
     ice: [0, 12],
@@ -891,6 +917,8 @@ export const TILE_WORLD_TILESET_LAYOUT = {
     fake_floor: {
         __special__: 'perception',
         modes: new Set(['palette', 'editor', 'xray']),
+        // These tiles are intended to be identical, so this is only useful if you have an "editor"
+        // version of the tileset that distinguishes them
         hidden: [1, 15],
         revealed: [1, 14],
     },
@@ -907,7 +935,11 @@ export const TILE_WORLD_TILESET_LAYOUT = {
     button_blue: [2, 8],
     teleport_blue: [2, 9],
     bomb: [2, 10],
-    dormant_bomb: [2, 10],  // compat tile, so needs a fallback
+    dormant_bomb: {
+        __special__: 'animated',
+        is_compat_fallback: true,  // i.e. don't export me
+        all: [2, 10],
+    },
     trap: {
         __special__: 'visual-state',
         closed: [2, 11],
@@ -916,7 +948,11 @@ export const TILE_WORLD_TILESET_LAYOUT = {
     wall_appearing: [2, 12],
     gravel: [2, 13],
     popwall: [2, 14],
-    popwall2: [2, 14],  // compat tile, so needs a fallback
+    popwall2: {
+        __special__: 'animated',
+        is_compat_fallback: true,  // i.e. don't export me
+        all: [2, 14],
+    },
     hint: [2, 15],
 
     cloner: [3, 1],
@@ -929,7 +965,9 @@ export const TILE_WORLD_TILESET_LAYOUT = {
     explosion: [3, 6],
     explosion_nb: [3, 6],
     explosion_other: [3, 7],  // TODO player explosion from colliding with a monster (called 'disintegrate' in the tworld set atm)
-    // 3, 8 unused
+    // This is unused and is usually identical to floor, but it's where the ice block goes for
+    // pgchip levels
+    ice_block: [3, 8],
     bogus_player_win: [3, 9],
     bogus_exit_1: [3, 10],
     bogus_exit_2: [3, 11],
@@ -3450,7 +3488,10 @@ const DOUBLE_SIZE_FALLBACK = {
 function convert_drawspec(tileset, old_spec, new_spec, ctx) {
     // If the new spec is null, the tile doesn't exist there, which is fine
     if (! new_spec)
-        return;
+        return true;
+    // If the new spec is fallback, it's reusing an existing tile; do NOT draw over it!
+    if (new_spec.is_compat_fallback)
+        return true;
 
     let recurse = (...keys) => {
         for (let key of keys) {
@@ -3467,7 +3508,9 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
         };
     }
     // Migrating from xray to non-xray, drop the xray
-    if (old_spec.__special__ === 'perception' && new_spec.__special__ === 'animated') {
+    if (old_spec.__special__ === 'perception' &&
+        (! new_spec.__special__ || new_spec.__special__ === 'animated'))
+    {
         old_spec = old_spec.hidden;
     }
 
@@ -3486,18 +3529,6 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
 
     let old_type = old_spec.__special__ ?? 'animated';
     let new_type = new_spec.__special__ ?? 'animated';
-
-    // Overlays are just doing this, twice
-    if (old_type === 'overlay') {
-        let old_base = old_spec.base;
-        if (typeof old_base === 'string') {
-            old_base = tileset.layout[old_base];
-        }
-        convert_drawspec(tileset, old_base, new_spec, ctx);
-        convert_drawspec(tileset, old_spec.overlay, new_spec, ctx);
-        return true;
-    }
-    // TODO if new...??
 
     // Handle copying between the same format
     if (old_type === new_type) {
@@ -3554,6 +3585,16 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
                 convert_drawspec(
                     tileset, old_spec.logic_gate_tiles[gate_type], new_spec.logic_gate_tiles[gate_type], ctx);
             }
+        }
+        else if (new_type === 'overlay') {
+            // Convert the base and overlay separately, but skip them if they're tile names
+            if (old_spec.base !== new_spec.base && typeof old_spec !== 'string') {
+                convert_drawspec(tileset, old_spec.base, new_spec.base, ctx);
+            }
+            if (old_spec.overlay !== new_spec.overlay && typeof old_spec !== 'string') {
+                convert_drawspec(tileset, old_spec.overlay, new_spec.overlay, ctx);
+            }
+            return true;  // well, probably
         }
         else if (new_type === 'perception') {
             recurse('hidden', 'revealed');
@@ -3613,20 +3654,11 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
             else if (drawspec.__special__ === 'overlay') {
                 this._draw_overlay(drawspec, name, tile, packet);
             }
-            else if (drawspec.__special__ === 'scroll') {
-                this._draw_scroll(drawspec, name, tile, packet);
-            }
             else if (drawspec.__special__ === 'bomb-fuse') {
                 this._draw_bomb_fuse(drawspec, name, tile, packet);
             }
             else if (drawspec.__special__ === 'double-size-monster') {
                 this._draw_double_size_monster(drawspec, name, tile, packet);
-            }
-            else if (drawspec.__special__ === 'rover') {
-                this._draw_rover(drawspec, name, tile, packet);
-            }
-            else if (drawspec.__special__ === 'railroad') {
-                this._draw_railroad(drawspec, name, tile, packet);
             }
             else if (drawspec.__special__ === 'encased_item') {
                 this._draw_encased_item(drawspec, name, tile, packet);
@@ -3638,6 +3670,16 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
         else {
             return false;
         }
+    }
+    // Convert overlays to flat tiles (by just drawing both parts)
+    else if (old_type === 'overlay' && new_type === 'animated') {
+        let old_base = old_spec.base;
+        if (typeof old_base === 'string') {
+            old_base = tileset.layout[old_base];
+        }
+        convert_drawspec(tileset, old_base, new_spec, ctx);
+        convert_drawspec(tileset, old_spec.overlay, new_spec, ctx);
+        return true;
     }
     else if (new_type === 'double-size-monster') {
         // Converting an old single-size monster to a new double-size one is relatively easy; we can
@@ -3736,6 +3778,7 @@ function convert_drawspec(tileset, old_spec, new_spec, ctx) {
             old_spec.open  // trap
             || old_spec.released  // button
             || old_spec.normal  // player i guess??
+            || old_spec.active  // transmog, green teleporter, etc.
         );
         convert_drawspec(tileset, representative_spec, new_spec, ctx);
     }
@@ -4008,6 +4051,11 @@ export function convert_tileset_to_layout(tileset, layout_ident) {
         if (name === 'player1_exit' || name === 'player2_exit') {
             continue;
         }
+
+        // These animations are just non-blocking versions of other tiles and shouldn't really have
+        // their own artwork
+        if (name === 'explosion_nb' || name === 'splash_nb')
+            continue;
 
         let old_spec = tileset.layout[name];
         if (! old_spec)
