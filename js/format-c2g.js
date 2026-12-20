@@ -871,6 +871,11 @@ const TILE_ENCODING = {
         extra_args: [arg_direction],
         is_extension: true,
     },
+    0xdd: {
+        name: 'puff_block_packed',
+        has_next: true,
+        is_extension: true,
+    },
     0xe0: {
         name: 'gift_bow',
         has_next: true,

@@ -500,6 +500,7 @@ export const PALETTE = [{
         'boulder',
         // XXX wip
         'log',
+        'puff_block_packed',
         'puff_block',
 
         'gift_bow',
@@ -1111,7 +1112,10 @@ export const TILE_DESCRIPTIONS = {
         desc: "Permanently toggles the state of tiles in a surrounding 5×5 square.  Rotates swivels clockwise; switches railroad tracks; flips force floors; exchanges toggle walls/floors (but not hearts/mines); exchanges switch walls/floors; activates cloners as if by a red button; and toggles flame jets.",
     },
 
-    // Experimental
+    // ------------------------------------------------------------------------------------------------
+    // -- Experimental --
+
+    // Sokoban
     sokoban_block: {
         name: "Sokoban block",
         desc: "A heavy block.  Can't push other blocks.  Can't pass over colored floor of a different color.  Has no effect on sokoban buttons of a different color.  Turns to colored floor in water.",
@@ -1124,6 +1128,8 @@ export const TILE_DESCRIPTIONS = {
         name: "Sokoban wall",
         desc: "Acts like wall.  Turns to floor while all sokoban buttons of the same color are pressed.",
     },
+
+    // Terrain
     gate_red: {
         name: "Red gate",
         desc: "Requires a red key.  Unlike doors, may be placed on top of other terrain, and any actor with the key may unlock it.",
@@ -1174,6 +1180,7 @@ export const TILE_DESCRIPTIONS = {
         desc: "A bottomless pit.  Destroys everything (except ghosts).",
     },
 
+    // Mechanisms
     turntable_cw: {
         name: "Turntable (clockwise)",
         desc: "Rotates anything entering this tile clockwise.  Frame blocks and circuit blocks rotate as if on tracks.  If connected to wire, only functions while receiving power.",
@@ -1190,6 +1197,8 @@ export const TILE_DESCRIPTIONS = {
         name: "Electrified floor",
         desc: "Conducts power (like a 4-way wire).  While powered, destroys anything not wearing lightning boots (except dirt and circuit blocks).",
     },
+
+    // Blocks
     circuit_block: {
         name: "Circuit block",
         desc: "A heavy block.  May contain wires, which will connect to any adjacent wires and conduct power as normal, replacing anything on the floor below.  When pushed into water, turns into floor with the same wires.",
@@ -1230,6 +1239,10 @@ export const TILE_DESCRIPTIONS = {
     ankh: {
         name: "Ankh",
         desc: "When dropped on empty floor by a player, inscribes a sacred symbol which will resurrect a player on that tile, then vanish.  Only one symbol may exist at a time, and only the player may step on the symbol.",
+    },
+    puff_block_packed: {
+        name: "Emergency block",
+        desc: "When dropped, inflates into a puff block.",
     },
     score_5x: {
         name: "×5 bonus",

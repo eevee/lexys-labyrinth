@@ -3703,8 +3703,18 @@ const TILE_TYPES = {
     },
     puff_block_packed: {
         ...COMMON_TOOL,
-        on_drop(level, cell, owner) {
-            return 'puff_block';
+        on_depart(me, level, other) {
+            if (me.cell.get_item_mod())
+                return;
+
+            level.transmute_tile(me, 'puff_block');
+            // XXX feel like transmute_tile should do this stuff
+            level.set_tile_prop(me, 'direction', other.direction);
+            level.set_tile_prop(me, 'movement_cooldown', 0);
+            level.add_actor(me);
+
+            level.spawn_animation(me.cell, 'puff');
+            level.sfx.play_once('popwall', me.cell);
         },
     },
 
