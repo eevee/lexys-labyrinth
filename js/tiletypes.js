@@ -2649,8 +2649,6 @@ const TILE_TYPES = {
         wire_propagation_mode: 'none',
         // Same rules as cloner, I guess?  TODO can we just allow anything on an empty one?
         blocks_collision: COLLISION.real_player | COLLISION.block_cc1 | COLLISION.monster_typical,
-        // TODO other trap rules??  what if it doesn't trap at all?  unclear if that's useful.  i
-        // guess it would act like a button then, which is boring tbh
         on_ready(me, level) {
             me.emitting = false;
         },
@@ -2668,24 +2666,42 @@ const TILE_TYPES = {
                 return;
             }
 
-            for (let actor of level.actors) {
-                if (actor.type.name !== template.type.name)
-                    continue;
+            if (template.type.name === 'glass_block' && template.encased_item) {
+                let item_type = template.encased_item;
+                for (let cell of level.linear_cells) {
+                    let terrain = cell.get_terrain();
+                    if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
+                        continue;
 
-                let terrain = actor.cell.get_terrain();
-                if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
-                    continue;
+                    let item = cell.get_item();
+                    if (item && item.type.name === item_type) {
+                        level.set_tile_prop(me, 'emitting', true);
+                        return;
+                    }
+                }
+            }
+            else {
+                // Searching for an actor
+                for (let actor of level.actors) {
+                    if (actor.type.name !== template.type.name)
+                        continue;
 
-                // Found one!
-                level.set_tile_prop(me, 'emitting', true);
-                return;
+                    let terrain = actor.cell.get_terrain();
+                    if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
+                        continue;
+
+                    // Found one!
+                    level.set_tile_prop(me, 'emitting', true);
+                    return;
+                }
             }
 
             level.set_tile_prop(me, 'emitting', false);
         },
-        // TODO toggle range on gray button?  is that too much idk
+        // TODO range options...?
+        // TODO separate tiles for "scanning" and "found"?
         visual_state(me) {
-            if (me && me.cell && (me.cell.get_actor() || me.cell.get_item())) {
+            if (me && me.emitting) {
                 return 'active';
             }
             else {

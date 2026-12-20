@@ -792,6 +792,10 @@ const TILE_ENCODING = {
 
     // ------------------------------------------------------------------------------------------------
     // LL-specific tiles
+    0xc0: {
+        name: 'scanner',
+        is_extension: true,
+    },
     0xd0: {
         name: 'electrified_floor',
         is_extension: true,

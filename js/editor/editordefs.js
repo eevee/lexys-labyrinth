@@ -495,6 +495,7 @@ export const PALETTE = [{
         'turntable_cw',
         'turntable_ccw',
         'teleport_blue_exit',
+        'scanner',
         'glass_block',
         'burr',
         'boulder',
@@ -1202,6 +1203,10 @@ export const TILE_DESCRIPTIONS = {
     teleport_blue_exit: {
         name: "Blue teleporter exit",
         desc: "Functions as a blue teleporter, except it's only valid as an exit, not an entrance.  Stepping on it does nothing.  Arriving travellers are not ejected.",
+    },
+    scanner: {
+        name: "Scanner",
+        desc: "Emits power as long as the level contains any of the actor on top.  Actors on scanners and cloners aren't counted.",
     },
     electrified_floor: {
         name: "Electrified floor",
