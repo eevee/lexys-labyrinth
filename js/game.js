@@ -914,6 +914,7 @@ export class Level extends LevelInterface {
             this._set_p1_input(p1_input);
             let is_decision_frame = this.frame_offset === 2;
 
+            this.update_power_sources(true);
             this.do_decision_phase(! is_decision_frame);
             this.do_action_phase(1);
             this.do_wire_phase();
