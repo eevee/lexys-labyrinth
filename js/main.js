@@ -2808,6 +2808,11 @@ const BUILTIN_PACKS = [{
     url: 'https://wiki.bitbusters.club/Chip%27s_Challenge_Level_Pack_5',
 }];
 const BUILTIN_PACKS_BY_IDENT = {
+    "Lexy's Laboratory": {
+        // Shh...  secret
+        path: 'levels/lexys-laboratory.zip',
+        ident: "Lexy's Laboratory",
+    },
     "Lexy's Labyrinth": {
         // Shh...  secret
         path: 'levels/lexys-labyrinth.zip',
@@ -4880,6 +4885,7 @@ class Conductor {
             }
 
             // TODO syntax to toggle individual flags here?
+            // FIXME this doesn't apply if we don't load a pack
             if (params.has('compat')) {
                 let compat_ruleset = params.get('compat');
                 if (compat_ruleset !== 'custom' && COMPAT_RULESET_LABELS[compat_ruleset]) {
