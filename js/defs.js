@@ -72,8 +72,8 @@ export const LAYERS = {
     actor: 3,
     vfx: 4,
     swivel: 5,
-    thin_wall: 6,
-    canopy: 7,
+    canopy: 6,
+    thin_wall: 7,
 
     MAX: 8,
 };
