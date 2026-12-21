@@ -2650,8 +2650,7 @@ const TILE_TYPES = {
     scanner: {
         layer: LAYERS.terrain,
         wire_propagation_mode: 'none',
-        // Same rules as cloner, I guess?  TODO can we just allow anything on an empty one?
-        blocks_collision: COLLISION.real_player | COLLISION.block_cc1 | COLLISION.monster_typical,
+        // Doesn't block anything!
         on_ready(me, level) {
             me.emitting = false;
         },
@@ -2659,12 +2658,15 @@ const TILE_TYPES = {
             // Unlike cloners, players can just waltz right off of these guys
             return ! other.type.is_real_player;
         },
+        prevents_turning(me, level, actor) {
+            return ! actor.type.is_real_player;
+        },
         is_emitting(me, level) {
             return me.emitting;
         },
         update_power_emission(me, level) {
             let template = me.cell.get_actor();
-            if (! template) {
+            if (! template || template.type.ttl) {
                 level.set_tile_prop(me, 'emitting', false);
                 return;
             }
@@ -2672,12 +2674,20 @@ const TILE_TYPES = {
             if (template.type.name === 'glass_block' && template.encased_item) {
                 let item_type = template.encased_item;
                 for (let cell of level.linear_cells) {
-                    let terrain = cell.get_terrain();
-                    if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
-                        continue;
-
                     let item = cell.get_item();
                     if (item && item.type.name === item_type) {
+                        level.set_tile_prop(me, 'emitting', true);
+                        return;
+                    }
+
+                    let actor = cell.get_actor();
+                    if (actor && actor.type.name === 'glass_block' &&
+                        actor.encased_item === item_type)
+                    {
+                        let terrain = cell.get_terrain();
+                        if (terrain.type.name === 'cloner' || terrain.type.name === 'scanner')
+                            continue;
+
                         level.set_tile_prop(me, 'emitting', true);
                         return;
                     }
