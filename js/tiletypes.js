@@ -383,6 +383,7 @@ const TILE_TYPES = {
         wire_propagation_mode: 'autocross',
         can_be_powered_by_actor: true,
         can_be_bucketed: true,
+        is_dynamite_proof: true,
         on_approach(me, level, other) {
             if (other.type.name === 'blob' || other.type.name === 'boulder') {
                 // Blobs spread slime onto floor
@@ -643,6 +644,7 @@ const TILE_TYPES = {
         blocks_collision: COLLISION.all,
         contains_wire: true,
         wire_propagation_mode: 'autocross',
+        is_dynamite_proof: true,
     },
     canopy: {
         layer: LAYERS.canopy,
@@ -1342,6 +1344,7 @@ const TILE_TYPES = {
     },
     hole: {
         layer: LAYERS.terrain,
+        is_dynamite_proof: true,
         on_ready(me, level) {
             let one_north = level.cell(me.cell.x, me.cell.y - 1);
             if (one_north === null || one_north.get_terrain().type.name !== 'hole') {
@@ -2908,6 +2911,7 @@ const TILE_TYPES = {
             bogus: [null, null, null, null],
         },
         layer: LAYERS.terrain,
+        is_dynamite_proof: true,
         on_ready(me, level) {
             me.gate_def = me.type._gate_types[me.gate_type];
             if (me.gate_type === 'latch-cw' || me.gate_type === 'latch-ccw') {
@@ -3591,36 +3595,43 @@ const TILE_TYPES = {
                         continue;
 
                     let actor = cell.get_actor();
-                    let terrain = cell.get_terrain();
-                    let removed_anything;
-                    for (let layer = LAYERS.MAX - 1; layer >= 0; layer--) {
-                        let tile = cell[layer];
-                        if (! tile)
-                            continue;
 
-                        // Terrain is transmuted afterwards; VFX are left alone; actors are killed
-                        // after the loop (which also allows the glass block to safely drop an item)
-                        if (tile.type.layer === LAYERS.terrain ||
-                            tile.type.layer === LAYERS.actor ||
-                            tile.type.layer === LAYERS.vfx)
-                        {
-                            continue;
+                    // Thin walls or canopy (which CC2 treats as the same tile) are erased without
+                    // spawning a (blocking) explosion.  Canopies protect anything else in the cell
+                    if (cell[LAYERS.thin_wall] || cell[LAYERS.canopy]) {
+                        let had_canopy = !! cell[LAYERS.canopy];
+                        if (cell[LAYERS.thin_wall]) {
+                            level.remove_tile(cell[LAYERS.thin_wall]);
+                        }
+                        if (cell[LAYERS.canopy]) {
+                            level.remove_tile(cell[LAYERS.canopy]);
                         }
 
-                        // Anything else is destroyed
-                        level.remove_tile(tile);
-                        removed_anything = true;
-
-                        // Canopy protects everything else
-                        if (tile.type.name === 'canopy') {
-                            actor = null;
-                            terrain = null;
-                            break;
+                        // ...except that a lit dynamite is also destroyed, probably to ensure that
+                        // this dynamite explodes, even under a canopy
+                        if (actor && actor.type.name === 'dynamite_lit') {
+                            level.kill_actor(actor, me, 'explosion');
                         }
+                        // Otherwise, spawn a non-blocking explosion, for coolness
+                        else {
+                            level.spawn_animation(cell, 'explosion_nb');
+                        }
+
+                        if (had_canopy)
+                            continue;
                     }
 
+                    // Everything else is destroyed.
+                    if (cell[LAYERS.item_mod]) {
+                        level.remove_tile(cell[LAYERS.item_mod]);
+                    }
+                    if (cell[LAYERS.item]) {
+                        level.remove_tile(cell[LAYERS.item]);
+                    }
+
+                    // Actors protect the terrain, but floor becomes fire
+                    let terrain = cell.get_terrain();
                     if (actor) {
-                        // Actors protect terrain, but floor becomes fire
                         if (terrain && terrain.type.name === 'floor') {
                             if (actor.type.name === 'ice_block') {
                                 level.transmute_tile(terrain, 'water');
@@ -3629,45 +3640,44 @@ const TILE_TYPES = {
                                 level.transmute_tile(terrain, 'fire');
                             }
                         }
-                    }
-                    else if (terrain) {
-                        // Anything other than these babies gets blown up and turned into floor
-                        if (terrain.type.name === 'steel' || terrain.type.name === 'socket' ||
-                            terrain.type.name === 'logic_gate' || terrain.type.name === 'floor' ||
-                            terrain.type.name === 'hole' || terrain.type.name === 'floor_ankh')
-                        {
-                            // do nothing
-                        }
-                        else if (terrain.type.name === 'cracked_floor') {
-                            level.transmute_tile(terrain, 'hole');
-                            removed_anything = true;
-                        }
-                        else {
-                            // Super duper weird special case: both CC2 and LL precompute the wiring
-                            // layout, and as a fun side effect, a destroyed blue teleporter becomes
-                            // a floor tile that can genuinely conduct in all four directions.
-                            // (The red teleporter, similarly, inhibits current.)
-                            // This doesn't require any real logic changes, but for readability,
-                            // inform the renderer.
-                            if (terrain.type.wire_propagation_mode) {
-                                level.set_tile_prop(terrain, 'wire_propagation_mode',
-                                    terrain.type.wire_propagation_mode);
-                            }
-                            level.transmute_tile(terrain, 'floor');
-                            removed_anything = true;
-                        }
+                        level.kill_actor(actor, me, 'explosion');
+                        continue;
                     }
 
-                    if (actor) {
-                        level.kill_actor(actor, me, 'explosion');
-                    }
-                    else if (removed_anything && ! cell.get_actor()) {
-                        level.spawn_animation(cell, 'explosion');
-                    }
-                    else {
-                        // Extension: Show the entire blast radius every time
+                    // If the terrain can't be blown up, just spawn a non-blocking explosion
+                    if (terrain.type.is_dynamite_proof) {
                         level.spawn_animation(cell, 'explosion_nb');
+                        continue;
                     }
+
+                    // Swivels are considered terrain
+                    if (cell[LAYERS.swivel]) {
+                        level.remove_tile(cell[LAYERS.swivel]);
+                        level.transmute_tile(terrain, 'floor');
+                    }
+                    // Cracked tiles should break, not become floor
+                    else if (terrain.type.name === 'cracked_floor') {
+                        level.transmute_tile(terrain, 'floor');
+                    }
+                    else if (terrain.type.name === 'cracked_ice') {
+                        level.transmute_tile(terrain, 'water');
+                    }
+                    // Anything else explodes into floor
+                    else {
+                        // Super duper weird special case: both CC2 and LL precompute the wiring
+                        // layout, and as a fun side effect, a destroyed blue teleporter becomes a
+                        // (wired!) floor tile that can genuinely conduct in all four directions.
+                        // (The red teleporter, similarly, inhibits current.)
+                        // This doesn't require any real logic changes, but for readability, inform
+                        // the renderer.
+                        if (terrain.type.wire_propagation_mode) {
+                            level.set_tile_prop(terrain, 'wire_propagation_mode',
+                                terrain.type.wire_propagation_mode);
+                        }
+                        level.transmute_tile(terrain, 'floor');
+                    }
+
+                    level.spawn_animation(cell, 'explosion');
                 }
             }
         },
@@ -3780,6 +3790,7 @@ const TILE_TYPES = {
     floor_ankh: {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.all_but_real_player,
+        is_dynamite_proof: true,
     },
     feather: {
         ...COMMON_TOOL,
@@ -4063,6 +4074,7 @@ const TILE_TYPES = {
     socket: {
         layer: LAYERS.terrain,
         blocks_collision: COLLISION.block_cc1 | COLLISION.monster_typical,
+        is_dynamite_proof: true,  // you'd think the exit would be too, but,
         blocks(me, level, other) {
             return ! (other.type.name === 'ghost' || level.chips_remaining <= 0);
         },
