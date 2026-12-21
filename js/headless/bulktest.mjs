@@ -62,6 +62,7 @@ const RESULT_TYPES = {
 };
 const ANSI_RESET = "\x1b[39m";
 function ansi_cursor_move(dx, dy) {
+    // XXX lol there's a readline.cursorTo?
     if (dx > 0) {
         stdout.write(`\x1b[${dx}C`);
     }

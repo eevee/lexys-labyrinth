@@ -843,20 +843,17 @@ export class Level extends LevelInterface {
 
         this.do_init_phase();
         this._set_p1_input(p1_input);
-        if (release_between_frames) {
-            this.p1_released = 0xff;
-        }
 
         if (this.compat.emulate_60fps) {
-            this._advance_tic_lynx60();
+            this._advance_tic_lynx60(release_between_frames);
         }
         else {
-            this._advance_tic_lynx();
+            this._advance_tic_lynx(release_between_frames);
         }
     }
 
     // Lynx/Lexy loop: 20 tics per second
-    _advance_tic_lynx() {
+    _advance_tic_lynx(release_between_frames = false) {
         // Under CC2 rules, each full tic has two wire phases before the player can move, then one
         // afterwards.  Even at 20 tps, wire should run at the same rate...  but in order to render
         // the latest state of the wire, all the wire phases should happen at the end of the tic.
@@ -869,6 +866,9 @@ export class Level extends LevelInterface {
             this.do_wire_phase();
         }
 
+        if (release_between_frames) {
+            this.p1_released = 0xff;
+        }
         this.update_power_sources(true);
         this.do_decision_phase();
         this.do_action_phase(3);
@@ -886,7 +886,7 @@ export class Level extends LevelInterface {
 
     // CC2 loop: similar to the Lynx loop, but run three times per tic, and non-forced decisions can
     // only be made every third frame
-    _advance_tic_lynx60() {
+    _advance_tic_lynx60(release_between_frames = false) {
         // Surprising timing: power sources update themselves at the start of the tic, not the end
         this.update_power_sources(true);
         this.do_decision_phase(true);
@@ -900,6 +900,9 @@ export class Level extends LevelInterface {
         this.do_wire_phase();
 
         this.frame_offset = 2;
+        if (release_between_frames) {
+            this.p1_released = 0xff;
+        }
         this.update_power_sources(true);
         this.do_decision_phase();
         this.do_action_phase(1);
