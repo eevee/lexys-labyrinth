@@ -1208,7 +1208,7 @@ export const TILE_DESCRIPTIONS = {
     },
     scanner: {
         name: "Scanner",
-        desc: "Emits power as long as the level contains any of the actor on top.  Actors on scanners and cloners aren't counted.",
+        desc: "Emits power as long as the level contains any of the actor on top.  Actors on scanners and cloners aren't counted.  Glass blocks can be used to scan for items.  Doppelgangers register as players.",
     },
     electrified_floor: {
         name: "Electrified floor",

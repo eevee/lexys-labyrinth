@@ -2694,9 +2694,10 @@ const TILE_TYPES = {
                 }
             }
             else {
+                let actor_type = template.type.scans_as ?? template.type.name;
                 // Searching for an actor
                 for (let actor of level.actors) {
-                    if (actor.type.name !== template.type.name)
+                    if ((actor.type.scans_as ?? actor.type.name) !== actor_type)
                         continue;
 
                     let terrain = actor.cell.get_terrain();
@@ -3951,6 +3952,7 @@ const TILE_TYPES = {
         is_player: true,
         is_monster: true,
         transmogrifies_into: 'doppelganger2',
+        scans_as: 'player',
         collision_mask: COLLISION.doppel1,
         blocks_collision: COLLISION.all,
         skip_decision_time_collision_check: true,
@@ -4000,6 +4002,7 @@ const TILE_TYPES = {
         is_player: true,
         is_monster: true,
         transmogrifies_into: 'doppelganger1',
+        scans_as: 'player2',
         collision_mask: COLLISION.doppel2,
         blocks_collision: COLLISION.all,
         skip_decision_time_collision_check: true,
