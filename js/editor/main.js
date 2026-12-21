@@ -279,6 +279,7 @@ export class Editor extends PrimaryView {
         this.mouse_coords = null;
         this.mouse_ops = [null, new mouseops.PanOperation(this, 1), null];  // left, middle, right
         this.mouse_op = null;
+        this._last_mousemove_event = null;
         this.redirect_keys_to_tool = false;
         this.viewport_el.addEventListener('mousedown', ev => {
             this.mouse_coords = [ev.clientX, ev.clientY];
@@ -319,6 +320,8 @@ export class Editor extends PrimaryView {
             if (this.mouse_op) {
                 this.mouse_op.do_move(ev);
             }
+
+            this._last_mousemove_event = ev;
         });
         this.actual_viewport_el.addEventListener('mouseleave', () => {
             if (this.mouse_op) {
@@ -1387,6 +1390,11 @@ export class Editor extends PrimaryView {
         }
         else {
             this.mouse_ops[2] = null;
+        }
+
+        // Replay the last mousemove so we immediately get any hover effect
+        if (this.mouse_ops[0] && this._last_mousemove_event) {
+            this.mouse_ops[0].do_move(this._last_mousemove_event);
         }
 
         this.set_mouse_button(0);

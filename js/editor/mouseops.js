@@ -281,6 +281,7 @@ export class MouseOperation {
         this.alt_mode = false;
         this.ctrl = false;
         this.shift = false;
+        this.is_dragging = false;
 
         // Client coordinates of the previous mouse event
         this.pos = null;
@@ -326,6 +327,7 @@ export class MouseOperation {
         this.held_button = ev.button;
         this.alt_mode = (ev.button === 2);
         this._update_modifiers(ev);
+        this.is_dragging = false;
 
         this.click_pos = MousePosition.from_event(ev, this.editor.renderer);
         this.prev_pos = this.click_pos;
@@ -335,6 +337,9 @@ export class MouseOperation {
 
     do_move(ev) {
         this._update_modifiers(ev);
+        if (this.held_button !== null) {
+            this.is_dragging = true;
+        }
         let pos = MousePosition.from_event(ev, this.editor.renderer);
 
         if (this.held_button !== null && (ev.buttons & MOUSE_BUTTON_MASKS[this.held_button]) === 0) {
@@ -386,8 +391,8 @@ export class MouseOperation {
     }
 
     rehover() {
-        // Same as for do_move, but only using our previous mouse position
-        if (this.held_button !== null) {
+        // Act as though we just hovered over our current position again
+        if (this.is_dragging && this.held_button !== null) {
             this.handle_drag(this.prev_pos, true);
         }
         else if (this.is_hover_visible) {
@@ -458,6 +463,7 @@ export class MouseOperation {
         this.cleanup_press();
         this.alt_mode = false;
         this.held_button = null;
+        this.is_dragging = false;
     }
 
     do_abort() {
@@ -468,6 +474,7 @@ export class MouseOperation {
         this.cleanup_press();
         this.alt_mode = false;
         this.held_button = null;
+        this.is_dragging = false;
     }
 
     do_destroy() {
@@ -2703,7 +2710,6 @@ export class AdjustOperation extends MouseOperation {
             }
             this.editor.redraw_entire_level();
             this.editor.commit_undo();
-            this.rehover();
         }
         else if (ADJUST_SPECIAL[this.adjusted_tile.type.name]) {
             ADJUST_SPECIAL[this.adjusted_tile.type.name](this.editor, this.adjusted_tile, cell);
@@ -2713,9 +2719,12 @@ export class AdjustOperation extends MouseOperation {
         else if (this.adjusted_tile && ! this.adjusted_tile._editor_pressed) {
             this.editor.place_in_cell(cell, this.adjusted_tile);
             this.editor.commit_undo();
-            // The tile has changed, so invalidate our hover
-            this.rehover();
         }
+    }
+
+    cleanup_press() {
+        // Likely we just changed the tile, so update the hover
+        this.rehover();
     }
 
     // Adjust tool doesn't support dragging
