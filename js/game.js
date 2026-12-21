@@ -3333,7 +3333,7 @@ export class Level extends LevelInterface {
 
         // Handling a full inventory is a teeny bit complicated.  We want the following:
         // - At no point are two items in the same cell
-        // - A yellow teleporter cannot be dropped in exchange for another yellow teleporter
+        // - A yellow teleporter can be dropped in exchange for another yellow teleporter
         // - If the oldest item can't be dropped, the pickup fails
         // Thus we have to check whether dropping is possible FIRST, but only place the dropped item
         // AFTER the pickup.
@@ -3341,12 +3341,16 @@ export class Level extends LevelInterface {
         if (! tile.type.is_key && ! this.stored_level.use_cc1_boots &&
             actor.toolbelt && actor.toolbelt.length >= 4)
         {
+            // Sealed inventory means no dropping, even as overflow
             if (actor.has_sealed_inventory)
-                // We're not allowed to drop things, even as overflow!
                 return false;
             let oldest_item_type = TILE_TYPES[actor.toolbelt[0]];
-            if (oldest_item_type.layer === LAYERS.terrain && cell.get_terrain().type.name !== 'floor') {
-                // This is a yellow teleporter, and we are not standing on floor; abort!
+            let terrain = cell.get_terrain();
+            // If we're dropping a terrain item (i.e. yellow teleporter), then we *must* either be
+            // standing on floor or picking up another terrain item
+            if (oldest_item_type.layer === LAYERS.terrain &&
+                terrain.type.name !== 'floor' && terrain !== tile)
+            {
                 return false;
             }
             // Otherwise, it's either an item or a yellow teleporter we're allowed to drop, so steal
