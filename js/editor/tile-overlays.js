@@ -100,7 +100,7 @@ class LetterTileEditor extends TileEditorOverlay {
     }
 }
 
-class HintTileEditor extends TileEditorOverlay {
+export class HintTileEditor extends TileEditorOverlay {
     constructor(conductor) {
         super(conductor);
 

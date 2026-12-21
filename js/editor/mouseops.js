@@ -8,7 +8,7 @@ import { mk, mk_svg, is_likely_mac, has_ctrl_key, walk_grid } from '../util.js';
 
 import { SPECIAL_TILE_BEHAVIOR } from './editordefs.js';
 import { SVGConnection } from './helpers.js';
-import { CellEditorOverlay } from './tile-overlays.js';
+import { CellEditorOverlay, HintTileEditor } from './tile-overlays.js';
 
 const FORCE_FLOOR_TILES_BY_DIRECTION = {
     north: 'force_floor_n',
@@ -2598,6 +2598,13 @@ export class AdjustOperation extends MouseOperation {
                 this.adjusted_tile = {...tile, _editor_pressed: ! tile._editor_pressed};
                 break;
             }
+
+            // Edit hint tiles.  This has no preview; instead, clicking it just opens the overlay
+            // XXX feels weird that the tile is a real tile instead of a copy only in this one case
+            if (tile.type.name === 'hint') {
+                this.adjusted_tile = tile;
+                return;
+            }
         }
 
         if (! this.adjusted_tile) {
@@ -2675,7 +2682,12 @@ export class AdjustOperation extends MouseOperation {
         if (! this.adjusted_tile)
             return;
 
-        if (this.adjusted_tile && this.adjusted_tile.type.name === 'button_pink') {
+        if (this.adjusted_tile.type.name === 'hint') {
+            // Pop the hint dialog
+            this.editor.open_tile_prop_overlay(
+                this.adjusted_tile, cell, this.editor.renderer.get_cell_rect(cell.x, cell.y));
+        }
+        else if (this.adjusted_tile.type.name === 'button_pink') {
             // FIXME this is just a rough first attempt it's not very good
             this.editor.place_in_cell(cell, this.adjusted_tile);
             for (let [direction, dirinfo] of Object.entries(DIRECTIONS)) {
