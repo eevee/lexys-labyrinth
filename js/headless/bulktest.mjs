@@ -7,6 +7,7 @@ import { compat_flags_for_ruleset } from '../defs.js';
 import { Level } from '../game.js';
 import * as format_c2g from '../format-c2g.js';
 import * as format_dat from '../format-dat.js';
+import * as format_railroad from '../format-railroad.js';
 import * as format_tws from '../format-tws.js';
 import * as util from '../util.js';
 import { LocalDirectorySource } from './lib.js';
@@ -132,7 +133,7 @@ function test_level(stored_level, compat) {
 
     while (true) {
         let input = replay.get(level.tic_counter);
-        level.advance_tic(input);
+        level.advance_tic(input, true);
 
         if (level.state === 'success') {
             if (level.tic_counter < replay.duration - 10) {
@@ -271,11 +272,20 @@ async function load_pack(testdef) {
         }
         else {
             pack = format_dat.parse_game(pack_data.buffer);
-
-            let solutions_data = await readFile(testdef.solutions_path);
-            let solutions = format_tws.parse_solutions(solutions_data.buffer);
-            pack.level_replays = solutions.levels;
         }
+    }
+
+    if (testdef.solutions_path) {
+        let solutions_data = await readFile(testdef.solutions_path);
+        let solutions;
+        // REALLY low-budget magic byte sniffing
+        if (String.fromCharCode(solutions_data[0]) === '[') {
+            solutions = format_railroad.parse_solutions(solutions_data.buffer);
+        }
+        else {
+            solutions = format_tws.parse_solutions(solutions_data.buffer);
+        }
+        pack.level_replays = solutions.levels;
     }
 
     if (! pack.title) {

@@ -6,6 +6,7 @@ import { LEVEL_PATCHES, COMPAT_FLAG_CATEGORIES, COMPAT_RULESET_LABELS, COMPAT_RU
 import * as c2g from './format-c2g.js';
 import * as dat from './format-dat.js';
 import * as format_base from './format-base.js';
+import * as format_railroad from './format-railroad.js';
 import * as format_tws from './format-tws.js';
 import { Level } from './game.js';
 import { PrimaryView, DialogOverlay, ConfirmOverlay, flash_button, svg_icon, load_json_from_storage, save_json_to_storage } from './main-base.js';
@@ -1165,7 +1166,8 @@ class Player extends PrimaryView {
             this.debug.input_els[action] = el;
             input_el.append(el);
         }
-        // There are two replay slots: the (read-only) one baked into the level, and the one you are
+        // TODO hm well this is awkward.  also not really any good way to edit a replay in progress, nor view it etc
+        // There are three replay slots: the (read-only) one baked into the level, and the one you are
         // editing.  You can also transfer them back and forth.
         // This is the level slot
         let extra_replay_elements = [];
@@ -1284,6 +1286,19 @@ class Player extends PrimaryView {
         ];
         extra_replay_elements.push(mk('div.-buttons', ...row1));
         extra_replay_elements.push(mk('div.-buttons', ...row2));
+        // TODO drag-drop should also work for this
+        let wip_load_file = mk('input', {type: 'file'});
+        wip_load_file.addEventListener('change', async ev => {
+            let buf = await ev.target.files[0].arrayBuffer();
+            // TODO sniff of course (borrow from bulktest i guess)
+            let solutions = format_railroad.parse_solutions(buf);
+            this.conductor.stored_game.level_replays = solutions.levels;
+            this._update_replay_ui();
+        });
+        let wip_load_button = make_button("Load replay file (WIP)", () => {
+            wip_load_file.click();
+        });
+        extra_replay_elements.push(mk('div.-buttons', wip_load_button));
         this.debug.replay_custom_buttons = [...row1, ...row2];
         // XXX this is an experimental API but it's been supported by The Two Browsers for ages
         debug_el.querySelector('.-replay-columns').after(...extra_replay_elements);
@@ -1873,7 +1888,6 @@ class Player extends PrimaryView {
     }
 
     advance_by(tics, force = false, use_frames = false) {
-        let crossed_tic_boundary = false;
         for (let i = 0; i < tics; i++) {
             // FIXME turn-based mode should be disabled during a replay
             let input = this.get_input();
@@ -1882,8 +1896,15 @@ class Player extends PrimaryView {
             let wait = input & INPUT_BITS['wait'];
             input &= ~wait;
 
-            if (this.debug && this.debug.replay && this.debug.replay_recording) {
-                this.debug.replay.set(this.level.tic_counter, input);
+            let release_between_frames = false;
+            if (this.debug && this.debug.replay) {
+                if (this.debug.replay_recording) {
+                    // FIXME this means holding a key down will play back differently
+                    this.debug.replay.set(this.level.tic_counter, input);
+                }
+                else {
+                    release_between_frames = true;
+                }
             }
 
             if (this.turn_based_mode) {
@@ -1901,14 +1922,10 @@ class Player extends PrimaryView {
 
             this.turn_based_mode_waiting = false;
             if (use_frames) {
-                this.level.advance_frame(input);
-                if (this.level.frame_offset === 0) {
-                    crossed_tic_boundary = true;
-                }
+                this.level.advance_frame(input, release_between_frames);
             }
             else {
-                this.level.advance_tic(input);
-                crossed_tic_boundary = true;
+                this.level.advance_tic(input, release_between_frames);
             }
 
             // FIXME don't do this til we would next advance?  or some other way let it play out
@@ -3484,6 +3501,7 @@ class OptionsOverlay extends DialogOverlay {
 
     async _load_custom_tileset(file) {
         // This is dumb and roundabout, but such is the web
+        // XXX i can just await the file's methods
         let reader = new FileReader;
         let reader_loaded = util.promise_event(reader, 'load', 'error');
         reader.readAsDataURL(file);

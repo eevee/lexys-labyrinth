@@ -825,7 +825,9 @@ export class Level extends LevelInterface {
 
     // Move the game state forwards by one tic.
     // Input is a bit mask of INPUT_BITS.
-    advance_tic(p1_input) {
+    // release_between_frames is used for replays, where keys are treated as though they were always
+    // just pressed anew.
+    advance_tic(p1_input, release_between_frames = false) {
         if (this.state !== 'playing') {
             console.warn(`Attempting to advance game when state is ${this.state}`);
             return;
@@ -841,6 +843,9 @@ export class Level extends LevelInterface {
 
         this.do_init_phase();
         this._set_p1_input(p1_input);
+        if (release_between_frames) {
+            this.p1_released = 0xff;
+        }
 
         if (this.compat.emulate_60fps) {
             this._advance_tic_lynx60();
@@ -906,13 +911,16 @@ export class Level extends LevelInterface {
 
     // Attempt to advance by one FRAME at a time.  Primarily useful for running 60 FPS mode at,
     // well, 60 FPS.
-    advance_frame(p1_input) {
+    advance_frame(p1_input, release_between_frames) {
         if (this.compat.emulate_60fps) {
             // CC2
             if (this.frame_offset === 0) {
                 this.do_init_phase(p1_input);
             }
             this._set_p1_input(p1_input);
+            if (release_between_frames) {
+                this.p1_released = 0xff;
+            }
             let is_decision_frame = this.frame_offset === 2;
 
             this.update_power_sources(true);
@@ -927,7 +935,7 @@ export class Level extends LevelInterface {
         else {
             // We're running at 20 tps, which means only one update on the first frame
             if (this.frame_offset === 0) {
-                this.advance_tic(p1_input);
+                this.advance_tic(p1_input, release_between_frames);
             }
         }
 
