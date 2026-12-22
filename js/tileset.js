@@ -2400,7 +2400,7 @@ export class Tileset {
                 let p = tile.movement_progress(packet.update_progress, packet.update_rate);
                 // Note that p might be slightly negative for a new animation that hasn't yet cooled
                 // down, or equal to frames.length for a cooldown of zero
-                coords = coords[Math.max(0, Math.min(frames.length - 1, Math.floor(p * coords.length)))];
+                coords = coords[Math.max(0, Math.min(coords.length - 1, Math.floor(p * coords.length)))];
             }
             else  {
                 coords = coords[0];
