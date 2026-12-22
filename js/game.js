@@ -1958,9 +1958,8 @@ export class Level extends LevelInterface {
 
             if (actor.can_push(tile, direction, this)) {
                 // Collect pushables for later, so we don't inadvertently push through a wall
-                // TODO can THIS be simpler too?  the
-                // actor is either last, or right before item, which might simplify the thing above
-                // something about the order we check or what
+                // TODO can THIS be simpler too?  the actor is either last, or right before item,
+                // which might simplify the thing above something about the order we check or what
                 pushable = tile;
                 allow_item_mining = true;
             }
@@ -1980,99 +1979,10 @@ export class Level extends LevelInterface {
         if (! pushable)
             return ! deferred_blocked;
 
-        for (let tile of [pushable]) {
-            if (this.compat.failed_push_changes_direction &&
-                push_mode !== null && tile.movement_cooldown === 0)
-            {
-                // Lynx: A pushed stationary block changes direction in any mode regardless of
-                // whether the push succeeds, most notably if it's in a trap
-                this.set_actor_direction(tile, direction);
-            }
-
-            if (push_mode === 'slap' || push_mode === 'lynx-teleport') {
-                if (tile.is_pushed || tile.movement_cooldown > 0 ||
-                    ! this.check_movement(tile, tile.cell, direction, push_mode))
-                {
-                    return false;
-                }
-
-                if (push_mode === 'slap') {
-                    if (actor === this.player) {
-                        this.set_tile_prop(actor, 'is_pushing', true);
-                        this.sfx.play_once('push');
-                    }
-                    // FIXME we get here for monsters in lynx mode!  check this is actually
-                    // possible
-                    tile.decision = direction;
-                }
-            }
-            else if (push_mode === 'push') {
-                if (actor === this.player) {
-                    this.set_tile_prop(actor, 'is_pushing', true);
-                }
-
-                // Blocks in mid-slide OR that are on sliding terrain can receive a pending push,
-                // which will take effect during their next decision phase.
-                // But not if they were themselves pushed by another block, for some reason.
-                let may_pending_push = (
-                    (tile.movement_cooldown || tile.current_slide_mode || tile.pending_slide_mode) &&
-                    tile.cell.get_terrain().type.slide_mode &&
-                    tile.is_pushed !== 'block'
-                );
-
-                // CC2 behavior: If it's possible to do a pending push, it's mandatory.
-                // So for example, a block on a force floor against a wall can never be pushed
-                // directly (and will block the pusher); it can only be pending-pushed.
-                if (this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
-                    // We can't pending push in the same direction, however.  (I suspect this is a
-                    // fix for blocks coming out of a cloner into an ice corner, which can get
-                    // jammed due to ice_corners_redirect_open_directions.  I also suspect a hack
-                    // like this is what broke CC2LP1-Voting #1268 ICE BLOCK SPEED TEAM!)
-                    // XXX omg...  is pending_push actually just is_pushed + decision
-                    if (direction !== tile.direction) {
-                        this.set_tile_prop(tile, 'pending_push', direction);
-                        // If the block already had its decision phase this turn, override it
-                        tile.decision = direction;
-                    }
-
-                    return false;
-                }
-
-                // Try a normal push.  This is where we fail to push a block that's already been
-                // pushed; if it were any earlier, we'd never get here to try a pending push, but it
-                // is definitely possible to push a block that's just been pushed onto ice.
-                if (! tile.is_pushed) {
-                    // This does need to be set before the block tries to move, or the singular CC2
-                    // spring mining step below won't fire.  Don't see a simpler way to do it.
-                    if (actor.type.is_block) {
-                        this.set_tile_prop(tile, 'is_pushed', 'block');
-                    }
-                    else {
-                        this.set_tile_prop(tile, 'is_pushed', true);
-                    }
-
-                    if (this.attempt_out_of_turn_step(tile, direction)) {
-                        // Push successful!
-                        if (actor === this.player) {
-                            this.sfx.play_once('push');
-                        }
-                        continue;
-                    }
-                    else {
-                        this.set_tile_prop(tile, 'is_pushed', false);
-                    }
-                }
-
-                // Lexy/Lynx(?) behavior: Only try a pending push if a normal push fails.
-                if (! this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
-                    if (direction !== tile.direction) {
-                        this.set_tile_prop(tile, 'pending_push', direction);
-                        tile.decision = direction;
-                    }
-                }
-
+        if (pushable) {
+            let success = this._attempt_push(actor, pushable, direction, push_mode);
+            if (! success)
                 return false;
-            }
         }
 
         // In push mode, check one last time for being blocked, in case we e.g. pushed a block off
@@ -2098,13 +2008,15 @@ export class Level extends LevelInterface {
         return ! deferred_blocked;
     }
 
+    // Check whether actor moving into tile will cause a player death.
+    // (This is for players vs monsters/blocks.  Dynamite and bowling balls do their own collision,
+    // and notably, a helmet won't protect a player from a bowling ball.)
     _check_for_player_death(actor, tile) {
-        if ((actor.traits | tile.traits) & ACTOR_TRAITS.invulnerable) {
-            // Helmet disables this, do nothing.  In most cases, normal collision will kick
-            // in.  Note that this doesn't protect you from bowling balls, which aren't
-            // blocked by anything.
-        }
-        else if (tile.type.is_real_player) {
+        // If either has a helmet, nothing happens
+        if ((actor.traits | tile.traits) & ACTOR_TRAITS.invulnerable)
+            return false;
+
+        if (tile.type.is_real_player) {
             if (actor.is_pulled) {
                 // We can't be killed by something we're pulling.  Even if that thing is a monster,
                 // which is not something we can pull!  See CC2LP1 #110 Hoopla
@@ -2123,6 +2035,108 @@ export class Level extends LevelInterface {
             this.kill_actor(actor, tile);
             return true;
         }
+    }
+
+    _attempt_push(actor, tile, direction, push_mode = null) {
+        // Do nothing with no push_mode
+        if (push_mode === null)
+            return false;
+
+        // Lynx: A pushed stationary block changes direction in any mode, regardless of whether the
+        // push succeeds -- most notably if it's in a trap
+        if (this.compat.failed_push_changes_direction && tile.movement_cooldown === 0) {
+            this.set_actor_direction(tile, direction);
+        }
+
+        if (push_mode === 'slap' || push_mode === 'lynx-teleport') {
+            if (tile.is_pushed || tile.movement_cooldown > 0 ||
+                ! this.check_movement(tile, tile.cell, direction, push_mode))
+            {
+                return false;
+            }
+
+            if (push_mode === 'slap') {
+                if (actor === this.player) {
+                    this.set_tile_prop(actor, 'is_pushing', true);
+                    this.sfx.play_once('push');
+                }
+                // FIXME we get here for monsters in lynx mode!  check this is actually
+                // possible
+                tile.decision = direction;
+            }
+
+            return true;
+        }
+
+        // Otherwise, we're in real 'push' mode!  Or should be.
+        if (push_mode !== 'push')
+            return false;
+
+        if (actor === this.player) {
+            this.set_tile_prop(actor, 'is_pushing', true);
+        }
+
+        // Blocks in mid-slide OR that are on sliding terrain can receive a pending push, which will
+        // take effect during their next decision phase.
+        // But not if they were themselves pushed by another block, for some reason.
+        let may_pending_push = (
+            (tile.movement_cooldown || tile.current_slide_mode || tile.pending_slide_mode) &&
+            tile.cell.get_terrain().type.slide_mode &&
+            tile.is_pushed !== 'block'
+        );
+
+        // CC2 behavior: If it's possible to do a pending push, it's mandatory.
+        // So for example, a block on a force floor against a wall can never be pushed directly (and
+        // will block the pusher); it can only be pending-pushed.
+        if (this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
+            // We can't pending push in the same direction, however.  (I suspect this is a fix for
+            // blocks coming out of a cloner into an ice corner, which can get jammed due to
+            // ice_corners_redirect_open_directions.  I also suspect a hack like this is what broke
+            // CC2LP1-Voting #1268 ICE BLOCK SPEED TEAM, which once synced and no longer does!)
+            // XXX omg...  is pending_push actually just is_pushed + decision
+            if (direction !== tile.direction) {
+                this.set_tile_prop(tile, 'pending_push', direction);
+                // If the block already had its decision phase this turn, override it
+                tile.decision = direction;
+            }
+
+            return false;
+        }
+
+        // Try a normal push.  This is where we fail to push a block that's already been pushed; if
+        // it were any earlier, we'd never get here to try a pending push, but it is definitely
+        // possible to push a block that's just been pushed onto ice.
+        if (! tile.is_pushed) {
+            // This does need to be set before the block tries to move, or the singular CC2 spring
+            // mining step below won't fire.  Don't see a simpler way to do it.
+            if (actor.type.is_block) {
+                this.set_tile_prop(tile, 'is_pushed', 'block');
+            }
+            else {
+                this.set_tile_prop(tile, 'is_pushed', true);
+            }
+
+            if (this.attempt_out_of_turn_step(tile, direction)) {
+                // Push successful!
+                if (actor === this.player) {
+                    this.sfx.play_once('push');
+                }
+                return true;
+            }
+            else {
+                this.set_tile_prop(tile, 'is_pushed', false);
+            }
+        }
+
+        // Lexy/Lynx(?) behavior: Only try a pending push if a normal push fails.
+        if (! this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
+            if (direction !== tile.direction) {
+                this.set_tile_prop(tile, 'pending_push', direction);
+                tile.decision = direction;
+            }
+        }
+
+        return false;
     }
 
     // Can cause redirection (via railroads), so returns the movement direction on success, null on
