@@ -1064,10 +1064,11 @@ export class Level extends LevelInterface {
             if (! actor.cell)
                 continue;
 
-            this.do_actor_movement(actor);
+            // Animations do everything during the decision phase
             if (actor.type.ttl)
                 continue;
 
+            this.do_actor_movement(actor);
             this.do_actor_cooldown(actor, cooldown);
             this.do_actor_trap_ejection(actor);
         }
@@ -1089,10 +1090,11 @@ export class Level extends LevelInterface {
             if (! actor.cell)
                 continue;
 
-            this.do_actor_movement(actor);
+            // Animations do everything during the decision phase
             if (actor.type.ttl)
                 continue;
 
+            this.do_actor_movement(actor);
             this.do_actor_cooldown(actor, cooldown);
             this.do_actor_trap_ejection(actor);
             this.do_actor_idle(actor);
@@ -3302,8 +3304,7 @@ export class Level extends LevelInterface {
                 console.warn("Transmuting a non-actor into an animation!");
             }
 
-            // This is effectively a completely new object, so remove double cooldown prevention;
-            // the initial cooldown MUST happen, because the renderer can't handle cooldown == speed
+            // This is effectively a completely new object, so remove double cooldown prevention
             if (tile.last_extra_cooldown_tic) {
                 this.set_tile_prop(tile, 'last_extra_cooldown_tic', null);
             }

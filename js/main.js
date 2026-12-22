@@ -2057,18 +2057,22 @@ class Player extends PrimaryView {
             }
         }
 
-        this._redraw(update_progress);
-
-        // Check for a stopped game *after* drawing, so that when the game ends, we still animate
-        // its final tic before stopping the draw loop
-        // TODO stop redrawing when waiting on turn-based mode?  but then, when is it restarted
-        if (this.state === 'playing' || this.state === 'rewinding' ||
-            (this.state === 'stopped' && update_progress < 0.99))
-        {
-            this._redraw_handle = requestAnimationFrame(this._redraw_bound);
+        // Don't let a renderer crash stop us from scheduling the next draw!!
+        try {
+            this._redraw(update_progress);
         }
-        else {
-            this._redraw_handle = null;
+        finally {
+            // Check for a stopped game *after* drawing, so that when the game ends, we still
+            // animate its final tic before stopping the draw loop
+            // TODO stop redrawing when waiting on turn-based mode?  but then, when is it restarted
+            if (this.state === 'playing' || this.state === 'rewinding' ||
+                (this.state === 'stopped' && update_progress < 0.99))
+            {
+                this._redraw_handle = requestAnimationFrame(this._redraw_bound);
+            }
+            else {
+                this._redraw_handle = null;
+            }
         }
     }
 
@@ -2085,8 +2089,7 @@ class Player extends PrimaryView {
                 update_progress = 0;
             }
         }
-        // Never try to draw past the next actual update
-        this.renderer.draw(Math.min(0.999, update_progress));
+        this.renderer.draw(update_progress);
 
         // Update the SFX listener position, since it's inherently tied to the camera position,
         // which only the renderer actually knows

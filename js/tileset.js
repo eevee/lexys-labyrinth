@@ -2398,8 +2398,9 @@ export class Tileset {
         if (coords[0] instanceof Array) {
             if (tile && tile.movement_speed) {
                 let p = tile.movement_progress(packet.update_progress, packet.update_rate);
-                // XXX don't like needing this `max` again but a negative p showed up after an undo (cooldown == speed)
-                coords = coords[Math.floor(Math.max(0, p) * coords.length)];
+                // Note that p might be slightly negative for a new animation that hasn't yet cooled
+                // down, or equal to frames.length for a cooldown of zero
+                coords = coords[Math.max(0, Math.min(frames.length - 1, Math.floor(p * coords.length)))];
             }
             else  {
                 coords = coords[0];
@@ -2468,7 +2469,9 @@ export class Tileset {
                 // (Note that large fractional durations like 2.5 will not work.)
                 p = p * duration % 1;
             }
-            frame = frames[Math.floor(p * frames.length)];
+            // Note that p might be slightly negative for a new animation that hasn't yet cooled
+            // down, or equal to frames.length for a cooldown of zero
+            frame = frames[Math.max(0, Math.min(frames.length - 1, Math.floor(p * frames.length)))];
         }
         else {
             // This is an actor that's not moving, so use the idle frame
