@@ -2671,8 +2671,12 @@ const TILE_TYPES = {
                 return;
             }
 
-            if (template.type.name === 'glass_block' && template.encased_item) {
+            if (template.type.name === 'glass_block') {
                 let item_type = template.encased_item;
+                // Glass block is transparent to the scanner, so if it's empty, it doesn't register
+                if (! item_type)
+                    return;
+
                 for (let cell of level.linear_cells) {
                     let item = cell.get_item();
                     if (item && item.type.name === item_type) {
