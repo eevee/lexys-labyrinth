@@ -201,6 +201,10 @@ export const COMPAT_FLAG_CATEGORIES = [{
         label: "Actors may move forwards twice in one tic",
         rulesets: new Set(['steam', 'steam-strict', 'lynx']),
     }, {
+        key: 'no_turning_while_deciding',
+        label: "Players don't turn at decision time",
+        rulesets: new Set(['lynx']),
+    }, {
         key: 'simulate_teleport_stacking',
         label: "Actors can teleport into occupied blue teleporters",
         rulesets: new Set(['lynx']),

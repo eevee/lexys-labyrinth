@@ -1120,6 +1120,7 @@ export class Level extends LevelInterface {
         }
 
         // Track when the player is blocked for visual effect
+        // TODO maybe move this to make_player_decision, where is_blocked is set?
         if (actor === this.player && ! success && ! actor.is_making_failure_move) {
             this.set_tile_prop(actor, 'is_blocked', true);
             if (actor.last_blocked_direction !== actor.direction) {
@@ -1568,9 +1569,12 @@ export class Level extends LevelInterface {
     }
 
     make_player_decision(actor, input, forced_only = false) {
-        // Only reset the player's is_pushing between movement, so it lasts for the whole push
-        // (This is also why inactive players stay frozen pushing, which I like)
-        this.set_tile_prop(actor, 'is_pushing', false);
+        // Only reset the player's blocked-ness properties between movement, so they last for the
+        // whole push.  (This is also why inactive players stay frozen pushing, which I like)
+        if (! forced_only) {
+            this.set_tile_prop(actor, 'is_pushing', false);
+            this.set_tile_prop(actor, 'is_blocked', false);
+        }
 
         let terrain = actor.cell.get_terrain();
         // Cloners don't let us turn at all.
@@ -1629,11 +1633,11 @@ export class Level extends LevelInterface {
             }
         }
 
+        // Now try to move
         if (actor.pending_slide_mode && ! (may_move && dir1)) {
             // This is a forced move and we're not overriding it, so we're done
             actor.decision = actor.direction;
             this.set_tile_prop(actor, 'current_slide_mode', actor.pending_slide_mode);
-            this.set_tile_prop(actor, 'is_blocked', false);
 
             // Any kind of "soft" slide enables us to override a future force floor, which is all
             // slides except ice and green/yellow teleporters
@@ -1645,8 +1649,7 @@ export class Level extends LevelInterface {
             // Not allowed to move, so do nothing
         }
         else if (dir1 === null) {
-            // Not attempting to move, so do nothing, but do become unblocked
-            this.set_tile_prop(actor, 'is_blocked', false);
+            // Not attempting to move, so do nothing
         }
         else {
             // At this point, we have exactly 1 or 2 directions, and deciding between them requires
@@ -1692,19 +1695,17 @@ export class Level extends LevelInterface {
             }
 
             // Important timing for doppelgängers, who copy our direction when we're blocked or
-            // pushing: if we think we can move, we're no longer blocked.  Also, we need to change
-            // our direction immediately rather than waiting for the movement phase.
+            // pushing: if we think we can move, we're no longer blocked
+            if (! open) {
+                this.set_tile_prop(actor, 'is_blocked', true);
+            }
+
+            // Also, we change our direction immediately rather than waiting for the movement phase.
+            // Lynx: This doesn't happen yet, which is important both for trap ejection reasons
+            // and for ensuring we can't override backwards on a force floor
             // TODO this sort of implies that this happens for everyone?  direction changes right in
             // check_movement, if push_mode is push?
-            // TODO wait, so, why exactly can't i clear is_blocked at the start of this method
-            if (open) {
-                this.set_tile_prop(actor, 'is_blocked', false);
-            }
-            if (this.compat.traps_like_lynx && terrain.type.name === 'trap') {
-                // Lynx: We can still make decisions even in closed traps, but we don't try to turn
-                // until movement time
-            }
-            else {
+            if (! this.compat.no_turning_while_deciding) {
                 this.set_actor_direction(actor, actor.decision);
             }
 
