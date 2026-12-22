@@ -2606,6 +2606,10 @@ export class Level extends LevelInterface {
         if (! actor.toolbelt || actor.toolbelt.length === 0)
             return false;
 
+        // Items aren't allowed to be dropped on items, not even yellow teleporters
+        if (actor.cell.get_item())
+            return false;
+
         // Drop the oldest item, i.e. the first one.
         // This takes the item first and then gives it back if the drop fails, which may seem
         // complicated, but it ensures on_drop is always called in a consistent state: the item is
@@ -2641,7 +2645,6 @@ export class Level extends LevelInterface {
                 return false;
 
             if (type.on_drop) {
-                // FIXME does this even need to be a function lol
                 name = type.on_drop(this, cell, dropping_actor);
                 if (name === null) {
                     // The item disappears on drop, so there's nothing to do
@@ -3349,17 +3352,24 @@ export class Level extends LevelInterface {
             // Sealed inventory means no dropping, even as overflow
             if (actor.has_sealed_inventory)
                 return false;
+
+            // You can't overflow-drop an item in a cell that already has an item, even if you're
+            // trying to drop a yellow teleporter.  A bug, but a highly obscure one
+            let item = cell.get_item();
+            if (item && item !== tile)
+                return false;
+
             let oldest_item_type = TILE_TYPES[actor.toolbelt[0]];
             let terrain = cell.get_terrain();
             // If we're dropping a terrain item (i.e. yellow teleporter), then we *must* either be
-            // standing on floor or picking up another terrain item
+            // standing on floor or picking up the terrain we're standing on
             if (oldest_item_type.layer === LAYERS.terrain &&
-                terrain.type.name !== 'floor' && terrain !== tile)
+                ! (terrain.type.name === 'floor' || terrain === tile))
             {
                 return false;
             }
-            // Otherwise, it's either an item or a yellow teleporter we're allowed to drop, so steal
-            // it out of their inventory to be dropped later
+
+            // We're allowed to drop it, so take it out of our inventory now
             this._stash_toolbelt(actor);
             dropped_item = actor.toolbelt.shift();
             this.recompute_traits(actor);
@@ -3379,7 +3389,7 @@ export class Level extends LevelInterface {
 
             // Drop any overflowed item
             if (dropped_item) {
-                // TODO what if this fails??
+                // This MUST NOT fail, or the item just vanishes!
                 this._place_dropped_item(dropped_item, cell, actor);
             }
 
