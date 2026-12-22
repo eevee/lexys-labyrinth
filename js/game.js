@@ -119,6 +119,13 @@ export class Tile {
         if (tile.pending_push && ! level.compat.allow_repushing_blocks)
             return false;
 
+        // pgchip has special rules: tanks and teeth are allowed to push its ice blocks
+        if (level.compat.use_pgchip_ice_blocks && tile.type.name === 'ice_block' &&
+            (this.type.name === 'teeth' || this.type.name === 'teeth_timid' || this.type.name === 'tank_blue'))
+        {
+            return true;
+        }
+
         if (! (this.type.pushes && this.type.pushes[tile.type.name] &&
             (! tile.type.allows_push || tile.type.allows_push(tile, direction))))
         {
@@ -1852,7 +1859,7 @@ export class Level extends LevelInterface {
     // - 'push': Fire bump triggers.  Attempt to move pushable objects out of the way immediately.
     // FIXME there are way too many weird-ass extraneous bits here for what's gotta be hot code
     can_actor_enter_cell(actor, cell, direction, push_mode = null) {
-        let pushable_tiles = [];
+        let pushable = null;
         let deferred_blocked = false;
         let allow_item_mining = false;
         for (let layer of this.layer_collision_order) {
@@ -1871,21 +1878,19 @@ export class Level extends LevelInterface {
             }
 
             // Lynx + MS: Players can't die at decision time, but they don't block movement either
-            let ignore_player = (this.compat.player_safe_at_decision_time && push_mode !== 'push');
-            // If this is a monster and the tile is a player, we can just ignore it now; if the
-            // other way around, the player might still e.g. slap a block
-            if (ignore_player && tile.type.is_real_player)
-                continue;
-
+            // TODO merge this with player_protected_by_items?  seems like they don't make sense independently
+            if (this.compat.player_safe_at_decision_time && push_mode !== 'push') {
+                // If this is a monster and the tile is a player, we can just ignore it now; if the
+                // other way around, the player might still e.g. slap a block
+                if (tile.type.is_real_player)
+                    continue;
+            }
             // Death happens here: if a monster or block even thinks about moving into a player, or
             // a player thinks about moving into a monster, the player dies.  A player standing on a
             // wall is only saved by the wall being checked first.  This is also why standing on an
             // item won't save you: actors are checked before items!
-            // TODO merge this with player_protected_by_items?  seems like they don't make sense independently
-            if (layer === LAYERS.actor && ! ignore_player &&
-                // If we've already given up on this cell and are just waiting to see if we can do a
-                // flick, definitely don't try to kill a player
-                ! deferred_blocked &&
+            // If deferred_blocked is set, the actor *can't* enter the cell, so this can't be fatal.
+            else if (layer === LAYERS.actor && ! deferred_blocked &&
                 this._check_for_player_death(actor, tile))
             {
                 // Actors can't move into each other's cells, so monsters aren't allowed to actually
@@ -1911,6 +1916,9 @@ export class Level extends LevelInterface {
                 // Not blocking, move on
                 continue;
 
+            // Flicking
+            // FIXME oy.  in lynx, if the push fails, we don't do on_bumped.  but actors are checked
+            // after terrain so how can that possibly work
             if (layer !== LAYERS.actor && (
                 this.compat.allow_pushing_blocks_off_all_walls ||
                 (this.compat.allow_pushing_blocks_off_faux_walls &&
@@ -1948,15 +1956,12 @@ export class Level extends LevelInterface {
             if (push_mode === null)
                 return false;
 
-            if (actor.can_push(tile, direction, this) || (
-                this.compat.use_pgchip_ice_blocks && tile.type.name === 'ice_block' &&
-                (actor.type.name === 'teeth' || actor.type.name === 'teeth_timid' || actor.type.name === 'tank_blue')
-            )) {
+            if (actor.can_push(tile, direction, this)) {
                 // Collect pushables for later, so we don't inadvertently push through a wall
-                // TODO can THIS be simpler too?  there can only be one pushable tile lol.  and the
+                // TODO can THIS be simpler too?  the
                 // actor is either last, or right before item, which might simplify the thing above
                 // something about the order we check or what
-                pushable_tiles.push(tile);
+                pushable = tile;
                 allow_item_mining = true;
             }
             else {
@@ -1972,11 +1977,10 @@ export class Level extends LevelInterface {
         }
 
         // If we got this far, all that's left is to deal with pushables, if any
-        if (pushable_tiles.length === 0) {
+        if (! pushable)
             return ! deferred_blocked;
-        }
 
-        for (let tile of pushable_tiles) {
+        for (let tile of [pushable]) {
             if (this.compat.failed_push_changes_direction &&
                 push_mode !== null && tile.movement_cooldown === 0)
             {
@@ -3059,6 +3063,7 @@ export class Level extends LevelInterface {
                     this.set_tile_prop(actor, 'movement_speed', null);
                     this.set_tile_prop(actor, 'pending_slide_mode', null);
                     this.set_tile_prop(actor, 'current_slide_mode', null);
+                    this.set_tile_prop(actor, 'is_making_failure_move', false);
                     this.move_to(actor, ankh_cell);
 
                     if (sfx) {
