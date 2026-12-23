@@ -128,18 +128,6 @@ export class Tile {
             return false;
         }
 
-        // CC2 quirk about stuck sliding blocks:
-        // - The player CAN push a sliding block, whether it's stuck or tic-aligned or not
-        // - A rover CAN push a sliding block, whether it's stuck or tic-aligned or not
-        // - A block CANNOT push a sliding ice/frame block, whether it's stuck or tic-aligned or not
-        //   ...BUT a sliding dirt block can be pushed just fine.
-        // TODO i guess make that "heavy block"
-        if (this.type.is_block && (tile.pending_slide_mode || tile.current_slide_mode) &&
-            tile.type.name !== 'dirt_block')
-        {
-            return false;
-        }
-
         // Trapped blocks can't be pushed
         let terrain = tile.cell.get_terrain();
         if (terrain.type.prevents_turning?.(terrain, level, tile))
