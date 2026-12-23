@@ -2288,16 +2288,6 @@ export class Level extends LevelInterface {
     }
 
     attempt_out_of_turn_step(actor, direction) {
-        // FIXME is_sliding doesn't even exist any more
-        if (actor.is_sliding && actor.cell.get_terrain().type.slide_mode === 'turntable') {
-            // FIXME where should this be?  should a block on a turntable ignore pushes?  but then
-            // if it gets blocked it's stuck, right?
-            // FIXME ok that is already the case, oops
-            // Something is (e.g.) pushing a block that just landed on a turntable and is waiting to
-            // slide out of it.  Ignore the push direction and move in its current direction;
-            // otherwise a player will push a block straight through, then turn, which sucks
-            direction = actor.direction;
-        }
         let success = this.attempt_step(actor, direction);
         if (success) {
             this.do_extra_cooldown(actor);
