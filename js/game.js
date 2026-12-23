@@ -1165,15 +1165,17 @@ export class Level extends LevelInterface {
             // So first, immediately pretend it stepped on the cell again
             this.step_on_cell(actor, actor.cell);
 
-            // Bonking on a force floor immediately grants us override
-            if (actor.type.is_real_player && ! this.compat.bonking_isnt_instant) {
-                this.set_tile_prop(actor, 'can_override_force_floor', true);
-            }
+            // CC1: The rest is deferred until next tic
+            if (! this.compat.bonking_isnt_instant) {
+                // Bonking on a force floor immediately grants override for a sliding player
+                if (actor.type.is_real_player && ! (actor.traits && ACTOR_TRAITS.forceproof)) {
+                    this.set_tile_prop(actor, 'can_override_force_floor', true);
+                }
 
-            // If the actor changed direction, immediately try to move again
-            if (actor.direction !== direction && ! this.compat.bonking_isnt_instant) {
-                // CC1: Wait until next tic to start moving again, actually
-                return this.attempt_step(actor, actor.direction);
+                // If the actor changed direction, immediately try to move again
+                if (actor.direction !== direction) {
+                    return this.attempt_step(actor, actor.direction);
+                }
             }
         }
         else if (terrain.type.slide_mode === 'ice') {
@@ -1715,7 +1717,6 @@ export class Level extends LevelInterface {
                 ! this.compat.bonking_isnt_instant)
             {
                 // Bonking at decision time grants us override, just like a normal bonk
-                // FIXME is this too late for salmon run?
                 this.set_tile_prop(actor, 'can_override_force_floor', true);
 
                 if (! this.compat.emulate_salmon_run) {
