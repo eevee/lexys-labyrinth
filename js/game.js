@@ -1852,6 +1852,12 @@ export class Level extends LevelInterface {
                 }
             }
 
+            // -- Player death --
+            // If a monster or block even thinks about moving into a player, or a player thinks
+            // about moving into a monster, the player dies.  A player standing on a wall is only
+            // saved by the wall being checked first.  This is also why standing on an item won't
+            // save you in CC2: actors are checked before items!
+
             // Lynx + MS: Players can't die at decision time, but they don't block movement either
             // TODO merge this with player_protected_by_items?  seems like they don't make sense independently
             if (this.compat.player_safe_at_decision_time && push_mode !== 'push') {
@@ -1860,10 +1866,6 @@ export class Level extends LevelInterface {
                 if (tile.type.is_real_player)
                     continue;
             }
-            // Death happens here: if a monster or block even thinks about moving into a player, or
-            // a player thinks about moving into a monster, the player dies.  A player standing on a
-            // wall is only saved by the wall being checked first.  This is also why standing on an
-            // item won't save you: actors are checked before items!
             // If deferred_blocked is set, the actor *can't* enter the cell, so this can't be fatal.
             else if (layer === LAYERS.actor && ! deferred_blocked &&
                 this._check_for_player_death(actor, tile))
@@ -1872,18 +1874,21 @@ export class Level extends LevelInterface {
                 // step on the player (or vice versa) -- however, to make it LOOK like that's what's
                 // happening in the final frame, use the 'destination_cell' (originally meant for
                 // teleporters) property to pretend this movement happens.
-                // But first -- this implies that if a player is standing on an item, and a monster
-                // kills the player, AND the player has an inscribed ankh, then the monster should
-                // be able to continue on into the cell despite the item!  So make that happen too.
-                if (tile.type.is_real_player && tile.cell !== cell) {
-                    this.set_tile_prop(actor, 'temp_ignore_item_collision', true);
-                    return true;
-                }
-                else {
+                // Only set up this fakery if the game is lost, though.  (The alternative is that
+                // the player used an ankh and teleported away!)
+                if (this.state === 'failure') {
                     this.set_tile_prop(actor, 'previous_cell', actor.cell);
                     this.set_tile_prop(actor, 'destination_cell', cell);
                     this.set_tile_prop(actor, 'is_making_failure_move', true);
                     this.set_tile_prop(actor, 'render_direction', direction);
+                }
+                // If a monster kills the player and the player revives with an ankh, then it seems
+                // very much that the monster should be able to continue into the cell, regardless
+                // of what's there!  So fudge it for items at least, I guess.
+                // FIXME this feels slightly half-assed.
+                else if (tile.type.is_real_player && tile.cell !== cell) {
+                    this.set_tile_prop(actor, 'temp_ignore_item_collision', true);
+                    return true;
                 }
             }
 
@@ -3051,6 +3056,7 @@ export class Level extends LevelInterface {
                     this.transmute_tile(this.ankh_tile, 'floor');
                     this.spawn_animation(ankh_cell, 'resurrection');
                     this.ankh_tile = null;
+                    // FIXME spawn something where we *were* so we don't just kinda vanish
                     return;
                 }
             }
