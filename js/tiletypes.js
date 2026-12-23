@@ -3430,7 +3430,7 @@ const TILE_TYPES = {
             'hole', 'cracked_floor',
         ]),
         decide_movement(me, level) {
-            // CC2 quirk: ghosts don't slide on ice, but they can't turn on it, either (and so they
+            // CC2 quirk: ghosts don't slide on ice, but they don't turn on it, either (and so they
             // get stuck on a steel wall if they have cleats!)
             if (me.cell.get_terrain().type.slide_mode === 'ice') {
                 return [me.direction];

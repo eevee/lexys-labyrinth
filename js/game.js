@@ -1185,13 +1185,6 @@ export class Level extends LevelInterface {
             // - Item bestowal doesn't happen on ice, EXCEPT for Cerise (and doppel-Cerise) when NOT
             //   wearing cleats.  It's not clear to me how this could have happened by accident, and
             //   it's too obscure to be deliberate, so I've just special-cased this here.
-            // - Ghosts turn around when they bonk on ice, even though they're otherwise not
-            //   affected by it.  If they have cleats, they instead get stuck in place forever.
-            //   I strongly suspect this is deliberate (except for the cleats part) -- the game
-            //   would HAVE to force ghosts to ignore their normal decision-time collision check to
-            //   force a bonk in the first place, or they'd simply turn left instead.  The cleats
-            //   issue is a natural side effect of that: cleats prevent bonking, and bonking is what
-            //   causes the turnaround, so a ghost with cleats will charge into the wall forever.
             // - An actor that starts out on an ice corner will oscillate between the two open
             //   directions, every frame, which suggests that an actor bonking on ice is treated
             //   like it's stepping on the ice again.
@@ -1750,12 +1743,6 @@ export class Level extends LevelInterface {
             // Actors can't make voluntary moves while sliding; they just, ah, slide.
             actor.decision = actor.direction;
             this.set_tile_prop(actor, 'current_slide_mode', actor.pending_slide_mode);
-            return;
-        }
-        if (actor.type.name === 'ghost' && terrain.type.slide_mode === 'ice') {
-            // TODO weird cc2 quirk/bug: ghosts bonk on ice even though they don't slide on it
-            // FIXME and if they have cleats, they get stuck instead (?!)
-            actor.decision = actor.direction;
             return;
         }
 
