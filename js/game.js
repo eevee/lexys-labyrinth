@@ -202,7 +202,6 @@ Object.assign(Tile.prototype, {
     // One place this is visible: a block landing on a red button next to its clone machine can't be
     // pushed by the output of that clone machine, even though its cooldown is already zero, because
     // this flag hasn't been cleared yet.
-    // May also be 'block' if the thing that pushed us was a block.
     is_pushed: false,
     // Sliding blocks can't be pushed directly, but they can be sort of nudged, and they'll go in
     // that direction during their next decision phase.  This stores that direction.
@@ -2078,28 +2077,17 @@ export class Level extends LevelInterface {
 
         // Blocks in mid-slide OR that are on sliding terrain can receive a pending push, which will
         // take effect during their next decision phase.
-        // But not if they were themselves pushed by another block, for some reason.
         let may_pending_push = (
             (tile.movement_cooldown || tile.current_slide_mode || tile.pending_slide_mode) &&
-            tile.cell.get_terrain().type.slide_mode &&
-            tile.is_pushed !== 'block'
+            tile.cell.get_terrain().type.slide_mode
         );
 
-        // CC2 behavior: If it's possible to do a pending push, it's mandatory.
+        // CC2 behavior: If it's *possible* to do a pending push, it's *mandatory*.
         // So for example, a block on a force floor against a wall can never be pushed directly (and
-        // will block the pusher); it can only be pending-pushed.
+        // will block the pusher), even though it's not moving; it can only be pending-pushed.
         if (this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
-            // We can't pending push in the same direction, however.  (I suspect this is a fix for
-            // blocks coming out of a cloner into an ice corner, which can get jammed due to
-            // ice_corners_redirect_open_directions.  I also suspect a hack like this is what broke
-            // CC2LP1-Voting #1268 ICE BLOCK SPEED TEAM, which once synced and no longer does!)
-            // XXX omg...  is pending_push actually just is_pushed + decision
-            if (direction !== tile.direction) {
-                this.set_tile_prop(tile, 'pending_push', direction);
-                // If the block already had its decision phase this turn, override it
-                tile.decision = direction;
-            }
-
+            // XXX omg...  is pending_push actually just is_pushed + decision?
+            this._attempt_pending_push(actor, tile, direction);
             return false;
         }
 
@@ -2108,13 +2096,8 @@ export class Level extends LevelInterface {
         // possible to push a block that's just been pushed onto ice.
         if (! tile.is_pushed) {
             // This does need to be set before the block tries to move, or the singular CC2 spring
-            // mining step below won't fire.  Don't see a simpler way to do it.
-            if (actor.type.is_block) {
-                this.set_tile_prop(tile, 'is_pushed', 'block');
-            }
-            else {
-                this.set_tile_prop(tile, 'is_pushed', true);
-            }
+            // mining step at the end of can_actor_enter_cell won't fire
+            this.set_tile_prop(tile, 'is_pushed', true);
 
             if (this.attempt_out_of_turn_step(tile, direction)) {
                 // Push successful!
@@ -2130,13 +2113,27 @@ export class Level extends LevelInterface {
 
         // Lexy/Lynx(?) behavior: Only try a pending push if a normal push fails.
         if (! this.compat.no_directly_pushing_sliding_blocks && may_pending_push) {
-            if (direction !== tile.direction) {
-                this.set_tile_prop(tile, 'pending_push', direction);
-                tile.decision = direction;
-            }
+            this._attempt_pending_push(actor, tile, direction);
         }
 
         return false;
+    }
+
+    _attempt_pending_push(actor, tile, direction) {
+        // Tiles that already have a pending push this tic can't be pushed again
+        // XXX this is already in can_push so it's redundant here
+        //if (tile.pending_push)
+        //    return;
+
+        // A light block can't be pending-pushed by another block.
+        // TODO i guess identify experimental light blocks here too
+        if (actor.type.is_block && (tile.type.name === 'ice_block' || tile.type.name === 'frame_block'))
+            return;
+
+        this.set_tile_prop(tile, 'pending_push', direction);
+
+        // If the block already had its decision phase this turn, override it
+        tile.decision = direction;
     }
 
     // Can cause redirection (via railroads), so returns the movement direction on success, null on
