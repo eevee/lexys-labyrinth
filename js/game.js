@@ -2181,11 +2181,6 @@ export class Level extends LevelInterface {
         if (! this.can_actor_enter_cell(actor, dest_cell, direction, push_mode))
             return null;
 
-        // If we succeeded, but became an animation in there somewhere (e.g. because we walked into
-        // a bowling ball), stop here anyway
-        if (actor.type.ttl)
-            return null;
-
         // If we have the hook, pull anything behind us, now that we're out of the way.
         // In CC2, this has to happen here to make hook slapping work and allow hooking a moving
         // block to stop us, and it has to use pending decisions rather than an immediate move
@@ -2255,6 +2250,10 @@ export class Level extends LevelInterface {
             actor.type.on_blocked?.(actor, this, original_direction, null);
             return false;
         }
+        // If we succeeded, but became an animation in there somewhere (e.g. because we walked into
+        // a bowling ball), stop here
+        if (actor.type.ttl)
+            return false;
 
         // We're clear!  Move us
         let goal_cell = this.get_neighboring_cell(actor.cell, direction);
@@ -2472,6 +2471,13 @@ export class Level extends LevelInterface {
         // movement towards the teleporter it just stepped on, not the teleporter it's moved to
         this.set_tile_prop(actor, 'destination_cell', actor.cell);
 
+        // Compute this now, in case we find ourselves trying to read properties of an exploding
+        // bowling ball later
+        let take_teleporter_on_failure = (
+            teleporter.type.item_priority !== undefined &&
+            teleporter.type.item_priority >= actor.type.item_pickup_priority &&
+            this.allow_taking_yellow_teleporters);
+
         // Lynx teleporting has a serious bug, at least according to Tile World.  Cells remember
         // whether they contain an actor (other than the player) with just a flag, and the actor
         // list is otherwise separate.  As an actor tries to teleport, it physically moves between
@@ -2515,11 +2521,7 @@ export class Level extends LevelInterface {
                 }
             }
 
-            if (dest === teleporter &&
-                teleporter.type.item_priority !== undefined &&
-                teleporter.type.item_priority >= actor.type.item_pickup_priority &&
-                this.allow_taking_yellow_teleporters)
-            {
+            if (dest === teleporter && take_teleporter_on_failure) {
                 // Super duper special yellow teleporter failure behavior: you pick it the fuck up
                 if (this.attempt_take(actor, teleporter)) {
                     if (actor === this.player) {
@@ -2534,13 +2536,6 @@ export class Level extends LevelInterface {
                 push_mode = 'lynx-teleport';
             }
             if (this.check_movement(actor, dest.cell, direction, push_mode)) {
-                success = true;
-                break;
-            }
-            else if (actor.type.ttl) {
-                // An actor that dies while *trying* to teleport (e.g. a bowling ball hitting a dirt
-                // block next to a candidate teleporter) doesn't keep trying.
-                // And, arguably, this was a successful teleport...
                 success = true;
                 break;
             }

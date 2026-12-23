@@ -4138,7 +4138,10 @@ const TILE_TYPES = {
     explosion: {
         layer: LAYERS.actor,
         is_actor: true,
-        collision_mask: 0,
+        // Necessary for an obscure case: if a bowling ball explodes while trying to teleport, the
+        // resulting explosion is still trying to teleport and should be blocked by actors
+        // XXX this does feel weird to apply to all explosions, but they can't move any other time
+        collision_mask: COLLISION.bowling_ball,
         blocks_collision: COLLISION.real_player,
         ttl: 16,
         on_bumped(me, level, other) {
