@@ -97,9 +97,9 @@ export class Tile {
         if (this.type.blocks_collision & other.type.collision_mask)
             return true;
 
-        // Blocks being pulled are blocked by their pullers (which are, presumably, the only things
+        // Things being pulled are blocked by their pullers (which are, presumably, the only things
         // they can be moving towards)
-        if (this.type.is_actor && other.type.is_block && other.is_pulled)
+        if (this.type.is_actor && other.is_pulled)
             return true;
 
         // FIXME get this out of here
@@ -1005,7 +1005,6 @@ export class Level extends LevelInterface {
             if (actor.movement_speed) {
                 this.set_tile_prop(actor, 'previous_cell', null);
                 this.set_tile_prop(actor, 'movement_speed', null);
-                this.set_tile_prop(actor, 'is_pulled', false);
                 if (actor.not_swimming) {
                     this.set_tile_prop(actor, 'not_swimming', false);
                 }
@@ -1277,6 +1276,7 @@ export class Level extends LevelInterface {
             }
             this.set_tile_prop(actor, 'current_slide_mode', null);
             this.set_tile_prop(actor, 'is_pushed', false);
+            this.set_tile_prop(actor, 'is_pulled', false);
 
             // Note that we don't erase the movement bookkeeping until next decision phase, because
             // the renderer interpolates back in time and needs to know to draw us finishing the
