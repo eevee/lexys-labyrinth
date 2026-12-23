@@ -384,10 +384,10 @@ const TILE_TYPES = {
         can_be_powered_by_actor: true,
         can_be_bucketed: true,
         is_dynamite_proof: true,
-        on_approach(me, level, other) {
-            if (other.type.name === 'blob' || other.type.name === 'boulder') {
-                // Blobs spread slime onto floor
-                if (other.previous_cell && other.previous_cell.has('slime')) {
+        on_approach(me, level, other, departing_cell) {
+            // Blobs and boulders spread slime onto floor
+            if (other.type.spreads_slime) {
+                if (departing_cell && departing_cell.has('slime')) {
                     level.transmute_tile(me, 'slime');
                     level.sfx.play_once('splash-slime', me.cell);
                 }
@@ -1682,6 +1682,7 @@ const TILE_TYPES = {
         is_actor: true,
         is_block: true,
         is_rolling_block: true,
+        spreads_slime: true,
         collision_mask: COLLISION.block_cc2,
         blocks_collision: COLLISION.all,
         // XXX?
@@ -1858,7 +1859,7 @@ const TILE_TYPES = {
         },
         on_death(me, level) {
             if (me.encased_item !== null) {
-                level._place_dropped_item(me.encased_item, me.cell ?? me.previous_cell, me);
+                level._place_dropped_item(me.encased_item, me.cell, me);
                 level.set_tile_prop(me, 'encased_item', null);
             }
         }
@@ -3335,6 +3336,7 @@ const TILE_TYPES = {
     },
     blob: {
         ...COMMON_MONSTER,
+        spreads_slime: true,
         movement_speed: 8,
         skip_decision_time_collision_check: true,
         decide_movement(me, level) {

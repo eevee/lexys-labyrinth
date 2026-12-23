@@ -2348,7 +2348,7 @@ export class Level extends LevelInterface {
                 continue;
 
             if (tile.type.on_approach) {
-                tile.type.on_approach(tile, this, actor);
+                tile.type.on_approach(tile, this, actor, original_cell);
             }
         }
 
@@ -2543,7 +2543,9 @@ export class Level extends LevelInterface {
                 this.spawn_animation(dest.cell, 'teleport_flash');
             }
 
-            // Now physically move the actor, but their movement waits until next decision phase
+            // Now physically move the actor, but their movement waits until next decision phase.
+            // (Do NOT use move_to for this -- in particular, dynamite auto-dropped on a successful
+            // teleport remains an item, because it's never told the cell is being left!)
             this.remove_tile(actor);
             let clog = dest.cell.get_actor();
             if (may_stack && clog) {
@@ -2559,7 +2561,7 @@ export class Level extends LevelInterface {
                 this.add_tile(actor, dest.cell);
             }
 
-            // Erase this to prevent tail-biting through a teleport
+            // No interpolation from this point, so clear this
             this.set_tile_prop(actor, 'previous_cell', null);
         }
     }
