@@ -329,7 +329,6 @@ async function* run_in_thread_pool(num_workers, worker_data, items) {
             workerData: worker_data,
         });
 
-        let waiting_on_index = null;
         let process_next = () => {
             if (next_index < items.length) {
                 let item = items[next_index];
@@ -416,9 +415,23 @@ async function test_pack(testdef) {
 
     // We really really don't want to have only a single thread left running at the end on a single
     // remaining especially-long replay, so it would be nice to run the levels in reverse order of
-    // complexity.  But that sounds hard so instead just run them backwards, since the earlier
-    // levels in any given pack tend to be easier.
-    indices.reverse();
+    // complexity.  I don't know how to measure that, but it sounds like a combination of the size
+    // of the level and the length of the replay.
+    // TODO if c2g ever becomes lazy-loading, this will need to...  undo that
+    let complexity = [];
+    for (let i of indices) {
+        // Size of a level is roughly proportionate to the size of its data, I guess.  For C2G it
+        // might be compressed, but that's actually even better, because lots of repetitive simple
+        // tiles will become even smaller.
+        complexity[i] = pack.level_metadata[i].bytes.length;
+        // We don't have access to built-in replays without parsing the level, but a built-in replay
+        // would be included in the size of the level itself anyway.  We *do* have full replays if
+        // they were loaded from a separate file.
+        if (pack.level_replays[i]) {
+            complexity[i] *= pack.level_replays[i].inputs.length;
+        }
+    }
+    indices.sort((a, b) => complexity[b] - complexity[a]);
 
     let num_passed = 0;
     let num_missing = 0;
