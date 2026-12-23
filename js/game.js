@@ -1808,9 +1808,13 @@ export class Level extends LevelInterface {
             }
 
             if (this.check_movement(actor, actor.cell, direction, push_mode)) {
-                // We found a good direction!  Stop here
-                actor.decision = direction;
-                break;
+                // We found a good direction!  Stop here.
+                // Unless...  we became an explosion, which counts as a failure, and we keep
+                // searching!  Important for RNG sync
+                if (! actor.type.ttl) {
+                    actor.decision = direction;
+                    break;
+                }
             }
 
             // If every other preference be blocked, actors unconditionally try the last one
