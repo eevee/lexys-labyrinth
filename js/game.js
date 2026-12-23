@@ -115,10 +115,6 @@ export class Tile {
     }
 
     can_push(tile, direction, level) {
-        // This tile already has a push queued, sorry
-        if (tile.pending_push && ! level.compat.allow_repushing_blocks)
-            return false;
-
         // pgchip has special rules: tanks and teeth are allowed to push its ice blocks
         if (level.compat.use_pgchip_ice_blocks && tile.type.name === 'ice_block' &&
             (this.type.name === 'teeth' || this.type.name === 'teeth_timid' || this.type.name === 'tank_blue'))
@@ -2094,7 +2090,9 @@ export class Level extends LevelInterface {
         // Try a normal push.  This is where we fail to push a block that's already been pushed; if
         // it were any earlier, we'd never get here to try a pending push, but it is definitely
         // possible to push a block that's just been pushed onto ice.
-        if (! tile.is_pushed) {
+        // Blocks that already have a pending push (or are still in mid-push themselves, even if
+        // they just finished their cooldown) can't physically be pushed, except in Lynx.
+        if ((this.compat.allow_repushing_blocks || ! tile.pending_push) && ! tile.is_pushed) {
             // This does need to be set before the block tries to move, or the singular CC2 spring
             // mining step at the end of can_actor_enter_cell won't fire
             this.set_tile_prop(tile, 'is_pushed', true);
