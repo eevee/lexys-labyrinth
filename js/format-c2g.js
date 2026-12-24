@@ -417,7 +417,17 @@ const TILE_ENCODING = {
         name: 'trap',
     },
     0x43: {
+        // This one is used in CC1 levels; unclear what the difference is or whether it's supposed
+        // to have a modifier, but it does in some Voting levels so at least silently parse it
         name: 'cloner',
+        modifier: {
+            decode(tile, mod) {
+                tile.arrows = mod;
+            },
+            encode(tile) {
+                return 0;
+            },
+        },
     },
     0x44: {
         name: 'cloner',
