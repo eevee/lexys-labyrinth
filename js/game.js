@@ -2560,9 +2560,6 @@ export class Level extends LevelInterface {
                 // Normal behavior: just place them
                 this.add_tile(actor, dest.cell);
             }
-
-            // No interpolation from this point, so clear this
-            this.set_tile_prop(actor, 'previous_cell', null);
         }
     }
 

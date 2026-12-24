@@ -288,15 +288,19 @@ function pursue_player(me, level) {
         return null;
 
     let player = level.player;
-    let px, py;
-    if (level.compat.teeth_target_internal_position) {
-        // Lynx: pursue the player's current cell
-        px = player.cell.x;
-        py = player.cell.y;
-    }
-    else {
-        // CC2: pursue the player's apparent position, not just the cell they're in
-        [px, py] = player.visual_position();
+    let px = player.cell.x;
+    let py = player.cell.y;
+    // Lynx: Pursue the player's current cell
+    // MS: Makes no difference because there's no interpolation
+    if (! level.compat.teeth_target_internal_position && ! level.compat.actors_move_instantly) {
+        // CC2: Pursue the player's *apparent* position, not just the cell they're in.
+        // This is similar to visual_position, but without reliance on any renderer props.  Instead
+        // of interpolating between two specific cells, just rewind the current motion.
+        if (player.movement_cooldown) {
+            let f = player.movement_cooldown / player.movement_speed;
+            px -= f * DIRECTIONS[player.direction].movement[0];
+            py -= f * DIRECTIONS[player.direction].movement[1];
+        }
     }
 
     let dx = me.cell.x - px;
